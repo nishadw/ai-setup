@@ -27,6 +27,8 @@ link claude/CLAUDE.md           "$HOME/.claude/CLAUDE.md"
 link skills/crew                "$HOME/.agents/skills/crew"
 link skills/phase-gate          "$HOME/.agents/skills/phase-gate"
 link bin/upkeep                 "$HOME/.local/bin/upkeep"
+link bin/mcp-check              "$HOME/.local/bin/mcp-check"
+link bin/mcp-sync               "$HOME/.local/bin/mcp-sync"
 [[ -e "$HOME/.claude/skills" ]] || { ln -s "$HOME/.agents/skills" "$HOME/.claude/skills"; echo "linked  ~/.claude/skills"; }
 # Norman's nightly run and atlas-run call Claude at this fixed path.
 [[ -e "$HOME/.local/bin/claude" ]] || { ln -s /opt/homebrew/bin/claude "$HOME/.local/bin/claude"; echo "linked  ~/.local/bin/claude"; }
@@ -35,6 +37,11 @@ say "Fonts: SF Mono (from Terminal.app) and the Nerd Font symbols"
 mkdir -p "$HOME/Library/Fonts"
 cp -n /System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts/SF-Mono-*.otf "$HOME/Library/Fonts/" 2>/dev/null || true
 swift "$REPO/scripts/register-fonts.swift" 2>/dev/null | tail -1
+
+say "This repo: secret scan before every commit, daily health check"
+git -C "$REPO" config core.hooksPath .githooks
+cp "$REPO/launchd/page.nishad.upkeep-check.plist" "$HOME/Library/LaunchAgents/"
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/page.nishad.upkeep-check.plist" 2>/dev/null || true
 
 say "Git: delta for diffs, clearer conflicts"
 git config --global core.pager delta
@@ -63,7 +70,7 @@ cat <<'EOF'
   1. claude            sign in with the Max account, then:  claude auth status  -> "claude.ai"
   2. ~/.zprofile       PATH lines + ANTHROPIC_API_KEY (for Norman's judge only)
   3. ~/.zshrc.local    SEC_USER_AGENT and NORMAN_EMAIL
-  4. MCP servers       see mcp/README.md; Desktop config template in mcp/
+  4. MCP servers       put FRED_API_KEY, EDGAR_IDENTITY, STOCKS_PASSWORD in ~/.config/ai-setup/mcp.env, then: mcp-sync
   5. Orca              Settings > Appearance: terminal theme Catppuccin Mocha, font SF Mono 11
   6. Restart Ghostty, Orca and every Claude session.  Then run:  upkeep --check
 EOF

@@ -3,3 +3,4 @@
 *.bak*
 .zshrc.local
 .zprofile
+__pycache__/

@@ -1,0 +1,174 @@
+#!/Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -I
+"""mcp-sync: make Claude Code and Claude Desktop match mcp/servers.toml.
+
+  mcp-sync                    apply
+  mcp-sync --dry-run          print what would change, change nothing
+  mcp-sync --capture-secrets  copy the current env values out of Claude Code into
+                              ~/.config/ai-setup/mcp.env (run once, before the first sync)
+
+Idempotent: a server already defined the right way in the right scope is left alone.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+HOME = Path.home()
+REPO = Path(__file__).resolve().parent.parent
+REGISTRY = REPO / "mcp" / "servers.toml"
+SECRETS = HOME / ".config/ai-setup/mcp.env"
+DESKTOP = HOME / "Library/Application Support/Claude/claude_desktop_config.json"
+CODE = HOME / "code"
+DRY = "--dry-run" in sys.argv
+ENV = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}  # stay on the Max login
+
+
+def x(p: str) -> str:
+    return str(Path(p).expanduser()) if p.startswith("~") else p
+
+
+def claude(*args, cwd=HOME):
+    return subprocess.run(["claude", "mcp", *args], cwd=cwd, env=ENV,
+                          capture_output=True, text=True, timeout=180)
+
+
+def act(msg, fn=None):
+    print(("would " if DRY else "") + msg)
+    if not DRY and fn:
+        fn()
+
+
+def load_secrets():
+    out = {}
+    if SECRETS.exists():
+        for line in SECRETS.read_text().splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                k, v = line.split("=", 1)
+                out[k.strip()] = v.strip()
+    return out
+
+
+def capture_secrets(servers):
+    names = {e for s in servers.values() for e in s.get("env", [])}
+    found = load_secrets()
+    for name, s in servers.items():
+        if not s.get("env"):
+            continue
+        r = claude("get", name)
+        for line in r.stdout.splitlines():
+            m = re.match(r"\s+([A-Z_][A-Z0-9_]*)=(.*)$", line)
+            if m and m.group(1) in names:
+                found[m.group(1)] = m.group(2)
+    SECRETS.parent.mkdir(parents=True, exist_ok=True)
+    SECRETS.write_text("# MCP secrets, read by mcp-sync. Never commit.\n"
+                       + "".join(f"{k}={v}\n" for k, v in sorted(found.items())))
+    SECRETS.chmod(0o600)
+    missing = names - found.keys()
+    print(f"captured {len(found)} value(s) into {SECRETS}" + (f"; missing: {', '.join(sorted(missing))}" if missing else ""))
+
+
+def spec(s, secrets):
+    out = {"type": "stdio", "command": x(s["command"]), "args": [x(a) for a in s.get("args", [])]}
+    env = {}
+    for k in s.get("env", []):
+        if k not in secrets:
+            sys.exit(f"mcp-sync: {k} is not in {SECRETS}. Run mcp-sync --capture-secrets first.")
+        env[k] = secrets[k]
+    if env:
+        out["env"] = env
+    return out
+
+
+def current(name, cwd):
+    """(scope, command line) of `name` as seen from cwd, or (None, None)."""
+    r = claude("get", name, cwd=cwd)
+    if r.returncode != 0:
+        return None, None
+    scope = re.search(r"Scope:[ \t]*(\w+)", r.stdout)
+    cmd = re.search(r"Command:[ \t]*(.*)", r.stdout)
+    args = re.search(r"Args:[ \t]*(.*)", r.stdout)
+    return (scope.group(1).lower() if scope else None,
+            " ".join(p for p in ((cmd.group(1) if cmd else ""), (args.group(1) if args else "")) if p).strip())
+
+
+def ensure(name, want, scope, cwd):
+    line = " ".join([want["command"], *want["args"]]).strip()
+    got_scope, got_line = current(name, cwd)
+    if got_scope == scope and got_line == line:
+        return
+    label = f"{name} @ {scope}" + (f" in {cwd}" if scope == "local" else "")
+    def do():
+        claude("remove", name, "-s", scope, cwd=cwd)
+        r = claude("add-json", name, json.dumps(want), "-s", scope, cwd=cwd)
+        if r.returncode != 0:
+            print(f"  FAILED: {r.stderr.strip() or r.stdout.strip()}")
+    act(f"set {label}", do)
+
+
+def remove_user(name):
+    if current(name, HOME)[0] == "user":
+        act(f"remove {name} from user scope", lambda: claude("remove", name, "-s", "user"))
+
+
+def sync_desktop(servers, secrets):
+    cfg = json.loads(DESKTOP.read_text()) if DESKTOP.exists() else {}
+    want = {n: spec(s, secrets) for n, s in servers.items() if s.get("desktop")}
+    for v in want.values():
+        v.pop("type", None)
+    if cfg.get("mcpServers", {}) != want:
+        def do():
+            cfg["mcpServers"] = want
+            DESKTOP.write_text(json.dumps(cfg, indent=2) + "\n")
+        act(f"set Claude Desktop servers to: {', '.join(want) or 'none'}  (quit and reopen Desktop)", do)
+
+
+def sync_connectors(finance_paths):
+    """Switch the claude.ai connectors off in every git repo under ~/code that isn't a finance path."""
+    for repo in sorted(p for p in CODE.iterdir() if (p / ".git").exists()):
+        if str(repo) in finance_paths:
+            continue
+        f = repo / ".claude/settings.local.json"
+        cfg = json.loads(f.read_text()) if f.exists() else {}
+        exclude = repo / ".git/info/exclude"
+        ignored = exclude.exists() and ".claude/settings.local.json" in exclude.read_text()
+        if cfg.get("disableClaudeAiConnectors") is True and ignored:
+            continue
+        def do(repo=repo, f=f, cfg=cfg, exclude=exclude, ignored=ignored):
+            cfg["disableClaudeAiConnectors"] = True
+            f.parent.mkdir(exist_ok=True)
+            f.write_text(json.dumps(cfg, indent=2) + "\n")
+            if not ignored:
+                exclude.parent.mkdir(parents=True, exist_ok=True)
+                with exclude.open("a") as h:
+                    h.write("\n.claude/settings.local.json\n")
+        act(f"turn connectors off in {repo.name}", do)
+
+
+def main():
+    reg = tomllib.loads(REGISTRY.read_text())
+    servers = reg["servers"]
+    if "--capture-secrets" in sys.argv:
+        return capture_secrets(servers)
+    secrets = load_secrets()
+    finance = [x(p) for p in reg["finance"]["paths"]]
+    for name, s in servers.items():
+        want = spec(s, secrets)
+        if s["where"] == "user":
+            ensure(name, want, "user", HOME)
+        else:
+            remove_user(name)
+            for p in finance:
+                if Path(p).is_dir():
+                    ensure(name, want, "local", p)
+                else:
+                    print(f"skip {name} in {p} (folder does not exist yet)")
+    sync_desktop(servers, secrets)
+    sync_connectors(set(finance))
+    print("mcp-sync: done" + (" (dry run, nothing changed)" if DRY else ""))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,187 @@
+#!/Library/Frameworks/Python.framework/Versions/3.11/bin/python3
+"""Verify both MCP clients agree, launch by absolute path, and are not
+running a stale config.
+
+Exit 0 = clean, 1 = drift or staleness found.
+
+The two sources of truth:
+  Claude Code CLI  -> `claude mcp list`   (backed by ~/.claude.json, user scope)
+  Claude Desktop   -> ~/Library/Application Support/Claude/claude_desktop_config.json
+
+Alpha Vantage and Firecrawl are claude.ai-hosted and appear only in the CLI
+listing; they are excluded from the cross-client comparison.
+
+Hermes was removed 2026-09-05 and is no longer checked.
+"""
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+HOME = Path.home()
+DESKTOP_CFG = HOME / "Library/Application Support/Claude/claude_desktop_config.json"
+NODE_HOME = HOME / ".local/node"
+REGISTRY = Path(__file__).resolve().parent.parent / "mcp" / "servers.toml"
+
+problems = []
+
+
+def note(ok, msg):
+    print(f"  {'ok  ' if ok else 'FAIL'}  {msg}")
+    if not ok:
+        problems.append(msg)
+
+
+def from_cli(cwd=HOME):
+    """Parse `claude mcp list` as seen from cwd (local-scope servers depend on it). Lines look like:
+    name: /abs/path/to/node /abs/path/entry.js - ✔ Connected
+    """
+    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    out = subprocess.run(
+        ["claude", "mcp", "list"], capture_output=True, text=True, timeout=180, cwd=cwd, env=env
+    ).stdout
+    servers = {}
+    for line in out.splitlines():
+        if ": " not in line or line.startswith("Checking"):
+            continue
+        name, rest = line.split(": ", 1)
+        cmd = re.sub(r"\s+-\s+[✔!✗×].*$", "", rest).strip()
+        if cmd:
+            servers[name.strip()] = cmd
+    return servers
+
+
+def from_desktop():
+    cfg = json.loads(DESKTOP_CFG.read_text())
+    return {
+        name: shlex.join([s["command"], *s.get("args", [])])
+        for name, s in cfg.get("mcpServers", {}).items()
+    }
+
+
+def check_node():
+    """~/.local/bin/node is a symlink into ~/.local/node, and every stdio
+    server launches through it. This tree was rescued out of ~/.hermes when
+    Hermes was removed -- deleting it breaks all six servers at once."""
+    print("shared Node runtime")
+    link = HOME / ".local/bin/node"
+    if not NODE_HOME.is_dir():
+        note(False, f"{NODE_HOME} is missing -- every stdio MCP server will fail")
+        return
+    if not link.exists():
+        note(False, f"{link} is a broken symlink")
+        return
+    ver = subprocess.run([str(link), "--version"], capture_output=True, text=True).stdout.strip()
+    note(True, f"{link} -> {link.resolve()} ({ver})")
+
+
+def check_absolute(label, servers):
+    """No npx, no bare binary names -- the launch convention that keeps
+    servers inside the 30 s connect timeout."""
+    print(f"\n{label}: launch convention")
+    for name, cmd in sorted(servers.items()):
+        if cmd.startswith(("http://", "https://")):
+            continue
+        exe = shlex.split(cmd)[0]
+        if Path(exe).name in ("npx", "npm", "bunx", "pnpx"):
+            note(False, f"{name} launches via {Path(exe).name} -- re-resolves on "
+                        f"every start and can exceed the 30 s connect timeout")
+        elif not exe.startswith("/"):
+            note(False, f"{name} uses a bare command {exe!r}, not an absolute path")
+        elif not Path(exe).exists():
+            note(False, f"{name} points at a missing interpreter: {exe}")
+        else:
+            note(True, name)
+
+
+def check_registry(clients):
+    """Since 2026-11-30 the clients do not mirror each other: mcp/servers.toml says where each
+    server belongs (`mcp-sync` applies it). Check every client and finance path against it."""
+    import tomllib
+    reg = tomllib.loads(REGISTRY.read_text())
+    servers = reg["servers"]
+    paths = [Path(p).expanduser() for p in reg["finance"]["paths"]]
+    print("\nmatches mcp/servers.toml")
+    finance = {n for n, s in servers.items() if s["where"] == "finance"}
+    user = {n for n, s in servers.items() if s["where"] == "user"}
+    want_desktop = {n for n, s in servers.items() if s.get("desktop")}
+    got_desktop = set(clients.get("Desktop", {}))
+    note(got_desktop == want_desktop,
+         f"Desktop: {', '.join(sorted(got_desktop)) or 'no local servers'}"
+         + ("" if got_desktop == want_desktop else f" (expected {', '.join(sorted(want_desktop)) or 'none'})"))
+    for p in paths:
+        if not p.is_dir():
+            continue
+        seen = set(from_cli(p))
+        missing = sorted((finance | user) - seen)
+        note(not missing, f"{p}: " + ("all finance servers" if not missing else f"missing {', '.join(missing)}"))
+    lean = HOME / "code/produce-sde"
+    if lean.is_dir():
+        extra = sorted(finance & set(from_cli(lean)))
+        note(not extra, f"coding repos stay lean ({lean.name}: " + (f"has {', '.join(extra)})" if extra else "no finance servers)"))
+
+
+def check_staleness():
+    """A running Claude Desktop keeps the config it booted with. Editing the
+    file changes nothing until the app restarts -- this is the failure that
+    looks exactly like a broken server."""
+    print("\nClaude Desktop freshness")
+    pids = subprocess.run(["pgrep", "-x", "Claude"], capture_output=True, text=True).stdout.split()
+    if not pids:
+        note(True, "not running -- will pick up the current config on next launch")
+        return
+    started = subprocess.run(
+        ["ps", "-o", "lstart=", "-p", pids[0]], capture_output=True, text=True
+    ).stdout.strip()
+    boot = datetime.strptime(started, "%a %b %d %H:%M:%S %Y")
+    edited = datetime.fromtimestamp(DESKTOP_CFG.stat().st_mtime)
+    if edited > boot:
+        note(False, f"config edited {edited:%Y-%m-%d %H:%M} but the app has been "
+                    f"running since {boot:%Y-%m-%d %H:%M} -- quit and reopen "
+                    f"Claude Desktop, or it keeps serving the old config")
+    else:
+        note(True, f"running since {boot:%Y-%m-%d %H:%M}, config unchanged since")
+
+
+def check_shared_state():
+    """Skills, CLAUDE.md and settings are user-scope under ~/.claude and are
+    read by the CLI and by Claude Desktop's embedded Claude Code alike."""
+    print("\nshared user scope (~/.claude)")
+    for sub in ("skills", "CLAUDE.md", "settings.json"):
+        p = HOME / ".claude" / sub
+        note(p.exists(), f"{sub} {'present' if p.exists() else 'MISSING'}")
+    sk = HOME / ".claude/skills"
+    skills = sorted(d.name for d in sk.iterdir() if (d / "SKILL.md").is_file()) if sk.is_dir() else []
+    print(f"        skills visible to both: {', '.join(skills) or 'none'}")
+
+
+def main():
+    check_node()
+    clients = {}
+    for label, fn in (("CLI", from_cli), ("Desktop", from_desktop)):
+        try:
+            clients[label] = fn()
+        except Exception as e:
+            print(f"  FAIL  could not read {label} config: {e}")
+            problems.append(f"{label} config unreadable")
+    for label, servers in clients.items():
+        check_absolute(label, servers)
+    check_registry(clients)
+    check_staleness()
+    check_shared_state()
+
+    print()
+    if problems:
+        print(f"{len(problems)} problem(s) found.")
+        return 1
+    print("Every client matches mcp/servers.toml, launches by absolute path, and is current.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

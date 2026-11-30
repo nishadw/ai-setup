@@ -1,0 +1,55 @@
+# The one list of MCP servers. `mcp-sync` makes Claude Code and Claude Desktop match it;
+# `mcp-check` verifies they still do. Secret values live in ~/.config/ai-setup/mcp.env (never in git).
+#
+# where = "user"     load in every Claude Code session
+#       = "finance"  load only in the [finance] paths below (local scope per path)
+# desktop = true     also load in the Claude Desktop app (none do: Desktop is for everyday chat)
+
+[finance]
+# Where finance servers AND the claude.ai connectors (SnapTrade, FMP, Gmail, ...) load.
+# Every other git repo under ~/code gets the connectors switched off (~25k tokens saved per session).
+paths = [
+  "~",                                        # setup and everyday sessions in the home folder
+  "~/1_Programming_Workspaces/stock-forecasting",
+  "~/.local/var/norman/brain",                # the nightly Norman run's own clone (tools/desk-run)
+  "~/code/portfolio-notifier",
+  "~/SecondBrain",                            # where atlas-run starts Claude
+]
+
+[servers.fred]
+where = "finance"
+command = "~/.local/bin/node"
+args = ["~/.local/lib/node_modules/fred-mcp-server/build/index.js"]
+env = ["FRED_API_KEY"]
+
+[servers.edgartools]
+where = "finance"
+command = "/Library/Frameworks/Python.framework/Versions/3.11/bin/python3"
+args = ["-m", "edgar.ai"]
+env = ["EDGAR_IDENTITY"]
+
+[servers.openinsider]
+where = "finance"
+command = "~/.local/bin/node"
+args = ["~/.local/lib/node_modules/openinsider-mcp/dist/index.js"]
+
+[servers.norman]
+where = "finance"
+command = "~/.local/bin/norman-mcp"
+env = ["STOCKS_PASSWORD"]
+
+[servers.obsidian-vault]
+where = "finance"
+command = "~/.local/bin/node"
+args = ["~/.local/lib/node_modules/@modelcontextprotocol/server-filesystem/dist/index.js", "~/SecondBrain"]
+
+[servers.playwright]
+where = "user"
+command = "~/.local/bin/node"
+args = ["~/.local/lib/node_modules/@playwright/mcp/cli.js"]
+
+[servers.arxiv]
+where = "user"
+command = "~/.local/bin/arxiv-mcp-server"
+
+# github (HTTP, signed in through Claude Code) stays at user scope and is not managed here.

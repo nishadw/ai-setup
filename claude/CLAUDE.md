@@ -39,8 +39,8 @@
   never delete `~/.local/node`. Packages live in `~/.local/lib/node_modules`.
 - Other launchers: `edgartools` on the framework Python 3.11, `arxiv` at
   `~/.local/bin/arxiv-mcp-server`, `norman` at `~/.local/bin/norman-mcp`.
-- Two configs must agree: `~/.claude.json` (Claude Code, `claude mcp list`)
-  and `~/Library/Application Support/Claude/claude_desktop_config.json`.
-- Claude Desktop reads its config once, at launch. After editing it, quit and
-  reopen the app.
+- `~/code/ai-setup/mcp/servers.toml` is the one list of servers and where each
+  loads. Change servers there and run `mcp-sync`, never `claude mcp add` by hand.
+  Finance servers and the claude.ai connectors load only in the finance paths
+  it names; coding repos stay lean. Claude Desktop has no local servers.
 - Before calling a server broken, run `~/.local/bin/mcp-check`.
