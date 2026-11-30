@@ -1,0 +1,31 @@
+#!/bin/zsh
+# snapshot: copy the files that apps rewrite themselves (so they can't be symlinked)
+# into the repo, with every secret value removed. Run by `upkeep`, or by hand.
+set -eu
+REPO="${0:A:h:h}"
+
+# Homebrew: everything installed, so a new Mac can `brew bundle`.
+brew bundle dump --force --file="$REPO/Brewfile" --tap --formula --cask
+
+# Claude Code user settings (env, permissions, hooks, plugins). No secrets live here.
+cp "$HOME/.claude/settings.json" "$REPO/claude/settings.json"
+
+# Installed plugins and MCP servers, as plain lists.
+env -u ANTHROPIC_API_KEY claude plugin list 2>/dev/null | sed -n 's/^ *❯ //p' > "$REPO/claude/plugins.txt"
+
+# Claude Desktop MCP config with every env value replaced, so keys and contact details never leave the Mac.
+/usr/bin/python3 -I - "$HOME/Library/Application Support/Claude/claude_desktop_config.json" "$REPO/mcp/claude_desktop_config.template.json" <<'EOF'
+import json, sys
+src, dst = sys.argv[1], sys.argv[2]
+d = json.load(open(src))
+out = {"mcpServers": {}}
+for name, s in d.get("mcpServers", {}).items():
+    s = dict(s)
+    if "env" in s:
+        s["env"] = {k: "<set on this machine>" for k in s["env"]}
+    out["mcpServers"][name] = s
+json.dump(out, open(dst, "w"), indent=2)
+open(dst, "a").write("\n")
+EOF
+
+echo "snapshot: Brewfile, claude/settings.json, claude/plugins.txt, mcp/claude_desktop_config.template.json"

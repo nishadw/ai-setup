@@ -1,0 +1,37 @@
+# Ghostty: the one terminal. Orca imports this look (Settings > Appearance > Terminal > Import Ghostty).
+# Reload with Cmd+Shift+, ; font changes apply to new windows.
+
+# Font: SF Mono, the macOS Terminal font, drawn slightly heavier like Terminal does
+font-family = SF Mono
+font-family = Symbols Nerd Font Mono
+font-size = 11
+font-thicken = true
+adjust-cell-height = 8%
+
+# Colors: Catppuccin Mocha (purple, pink, blue, matches the Monterey wallpaper)
+# on native macOS Liquid Glass. Set opacity to 1 for a solid window.
+theme = Catppuccin Mocha
+background-opacity = 0.78
+background-blur = macos-glass-regular
+
+# Window
+window-padding-x = 12
+window-padding-y = 10
+window-padding-balance = true
+window-save-state = always
+macos-titlebar-style = tabs
+confirm-close-surface = false
+
+# Typing: thin blinking bar cursor, mouse hides while you type
+cursor-style = bar
+cursor-style-blink = true
+mouse-hide-while-typing = true
+shell-integration-features = no-cursor,sudo,title
+
+# Option acts as Alt, so Claude Code's Option shortcuts and word-jumps work
+macos-option-as-alt = true
+copy-on-select = clipboard
+
+# Drop-down terminal from anywhere: Cmd+` (needs Accessibility permission once)
+keybind = global:cmd+grave_accent=toggle_quick_terminal
+quick-terminal-position = top

@@ -1,0 +1,48 @@
+# Starship prompt, Catppuccin Mocha. Plain symbols only (SF Mono has no Nerd Font glyphs).
+"$schema" = "https://starship.rs/config-schema.json"
+add_newline = true
+palette = "catppuccin_mocha"
+format = "$directory$git_branch$git_status$python$cmd_duration$line_break$character"
+
+[directory]
+style = "bold lavender"
+truncation_length = 3
+truncate_to_repo = true
+
+[git_branch]
+format = "[on](overlay1) [$branch]($style) "
+style = "mauve"
+
+[git_status]
+format = "[$all_status$ahead_behind]($style) "
+style = "peach"
+modified = "*"
+untracked = "?"
+staged = "+"
+ahead = "↑${count}"
+behind = "↓${count}"
+diverged = "↕"
+
+[python]
+format = "[py $version( \\($virtualenv\\))]($style) "
+style = "teal"
+detect_extensions = []
+detect_files = ["pyproject.toml", "requirements.txt", ".python-version"]
+
+[cmd_duration]
+min_time = 2000
+format = "[took $duration](overlay1) "
+
+[character]
+success_symbol = "[❯](mauve)"
+error_symbol = "[❯](red)"
+
+[palettes.catppuccin_mocha]
+rosewater = "#f5e0dc"
+mauve = "#cba6f7"
+red = "#f38ba8"
+peach = "#fab387"
+teal = "#94e2d5"
+lavender = "#b4befe"
+overlay1 = "#7f849c"
+text = "#cdd6f4"

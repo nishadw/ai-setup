@@ -1,0 +1,217 @@
+<title>Agent Playbook</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column with a sticky jump bar; each tool gets a short table of "do this → type this". Dark-first, deep indigo to echo the Catppuccin-on-glass terminal. */
+:root {
+  --bg: #12111e; --panel: #1a1928; --line: #2a2840; --fg: #e6e3f7; --muted: #a29fbf;
+  --accent: #b4befe; --pink: #f5c2e7; --green: #a6e3a1; --amber: #f9e2af; --code-bg: #0e0d18;
+  --display: "Sora", ui-sans-serif, system-ui, sans-serif;
+  --body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #f6f5fb; --panel: #ffffff; --line: #dcd9ec; --fg: #1e1c30; --muted: #5d5a78;
+  --accent: #4f46c8; --pink: #b0337f; --green: #2f7d32; --amber: #8a5a00; --code-bg: #eeecf7; color-scheme: light } }
+:root[data-theme="light"] {
+  --bg: #f6f5fb; --panel: #ffffff; --line: #dcd9ec; --fg: #1e1c30; --muted: #5d5a78;
+  --accent: #4f46c8; --pink: #b0337f; --green: #2f7d32; --amber: #8a5a00; --code-bg: #eeecf7; color-scheme: light }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg) }
+main { max-width: 780px; margin: 0 auto; padding-block: 40px 72px; display: flex; flex-direction: column; gap: 40px }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.2 }
+h1 { font-size: 34px; letter-spacing: -0.02em }
+h2 { font-size: 20px; display: flex; align-items: baseline; gap: 10px; scroll-margin-top: 64px }
+h2 .tag { font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent) }
+h3 { font-size: 14px; color: var(--muted); font-weight: 600 }
+p { margin: 0 }
+.lede { color: var(--muted); max-width: 62ch; margin-top: 8px }
+nav { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 10px;
+  border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 14px; font: 500 12px var(--mono) }
+nav a { color: var(--muted); text-decoration: none } nav a:hover, nav a:focus-visible { color: var(--accent); outline: none }
+section { display: flex; flex-direction: column; gap: 12px }
+code, kbd { font-family: var(--mono); font-size: .86em; background: var(--code-bg); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; white-space: nowrap }
+pre { margin: 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; font: 13px/1.6 var(--mono) }
+pre .c { color: var(--muted) }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px }
+table { border-collapse: collapse; width: 100%; min-width: 520px }
+th, td { text-align: left; padding: 9px 14px; vertical-align: top; border-bottom: 1px solid var(--line) }
+tr:last-child td { border-bottom: 0 }
+th { font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--panel) }
+td:first-child { width: 44% }
+.pill { display: inline-block; font: 500 12px var(--mono); padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap }
+.p-a { color: var(--accent) } .p-p { color: var(--pink) } .p-g { color: var(--green) } .p-y { color: var(--amber) }
+ol.flow { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px }
+ol.flow li { counter-increment: s; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0 }
+ol.flow li::before { content: counter(s); font: 600 12px var(--mono); color: var(--accent) }
+ol.flow b { font-family: var(--display); font-size: 14px }
+ol.flow span { color: var(--muted); font-size: 13px }
+@media (max-width: 680px) { ol.flow { grid-template-columns: 1fr 1fr } h1 { font-size: 28px } }
+.note { border-left: 3px solid var(--amber); padding: 10px 14px; background: var(--panel); border-radius: 0 10px 10px 0 }
+.note b { color: var(--amber) }
+ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px }
+.muted { color: var(--muted) }
+.say { font-family: var(--mono); font-size: 13px; color: var(--pink) }
+</style>
+
+<main>
+  <header>
+    <h1>Agent Playbook</h1>
+    <p class="lede">How to use the setup: which tool for which job, what to type, and where things live. Leader key in nvim is <kbd>Space</kbd>.</p>
+  </header>
+
+  <nav aria-label="Sections">
+    <a href="#pick">Pick</a><a href="#day">Daily flow</a><a href="#claude">Claude</a><a href="#orca">Orca</a>
+    <a href="#crew">firstmate</a><a href="#ship">Ship</a><a href="#shell">Shell</a><a href="#nvim">nvim</a>
+    <a href="#data">Data</a><a href="#where">Where</a><a href="#fix">Fix</a>
+  </nav>
+
+  <section>
+    <h2 id="pick"><span class="tag">Pick</span>Which tool for which job</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>You want to…</th><th>Use</th></tr></thead>
+      <tbody>
+        <tr><td>Chat about anything that isn't code (clothes, plans, questions)</td><td><span class="pill p-y">Claude app</span> <span class="muted">desktop or phone; Wardrobe project for clothes</span></td></tr>
+        <tr><td>Change one thing in one repo</td><td><span class="pill p-a">Orca chat</span> <span class="muted">most of your work</span></td></tr>
+        <tr><td>Several independent tasks, or work while you're away</td><td><span class="pill p-p">firstmate</span> <span class="muted">just ask for "agents"</span></td></tr>
+        <tr><td>A quick shell command</td><td><span class="pill p-y">Ghostty</span> <span class="muted"><kbd>Cmd `</kbd> from anywhere</span></td></tr>
+        <tr><td>Edit code yourself</td><td><span class="pill p-y">LazyVim</span> <span class="muted"><code>nvim .</code></span></td></tr>
+        <tr><td>Push work to GitHub with checks</td><td><span class="pill p-g">no-mistakes</span> <span class="muted"><code>git push no-mistakes &lt;branch&gt;</code></span></td></tr>
+        <tr><td>Your portfolio and Norman</td><td><span class="pill p-a">Claude app or Orca</span> <span class="muted">ask; the norman tools answer</span></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2 id="day"><span class="tag">Flow</span>A normal coding session</h2>
+    <ol class="flow">
+      <li><b>Open</b><span>Orca → click the repo → new Claude chat</span></li>
+      <li><b>Agree</b><span><code>/grill-me</code> until the goal is clear</span></li>
+      <li><b>Build</b><span><code>/tdd</code>; say <span class="say">phase it</span> if it's big</span></li>
+      <li><b>Review</b><span><code>/code-review</code></span></li>
+      <li><b>Ship</b><span><code>/commit</code>, then push via no-mistakes</span></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2 id="claude"><span class="tag">Claude</span>Commands and skills</h2>
+    <h3>You type these</h3>
+    <div class="table-wrap"><table>
+      <tbody>
+        <tr><td><code>/grill-me</code> · <code>/grill-with-docs</code></td><td>Questions you until the goal is pinned down. The docs version also writes a glossary and decision notes in the repo.</td></tr>
+        <tr><td><code>/code-review</code></td><td>Reviews your changes, or a PR number.</td></tr>
+        <tr><td><code>/commit</code> · <code>/commit-push-pr</code></td><td>Writes the commit message, or commits, pushes and opens a PR.</td></tr>
+        <tr><td><code>/mattpocock-skills:setup-matt-pocock-skills</code></td><td>Once per repo, only if you'll use tickets or triage.</td></tr>
+        <tr><td><code>/mcp</code> · <code>/theme</code> · <code>/clear</code></td><td>Servers and sign-ins · colors · start fresh.</td></tr>
+      </tbody>
+    </table></div>
+    <h3>These start from what you say</h3>
+    <div class="table-wrap"><table>
+      <tbody>
+        <tr><td>"build X test-first", "fix this bug"</td><td><code>tdd</code></td></tr>
+        <tr><td>"this is broken", "why is it slow"</td><td><code>diagnosing-bugs</code></td></tr>
+        <tr><td><span class="say">phase it</span> or yes to the offer</td><td><code>phase-gate</code>: one phase at a time, waits for your <span class="say">go</span>. Offered before big jobs, never forced.</td></tr>
+        <tr><td>"have agents do X and Y", "while I'm in class"</td><td><code>crew</code> → opens firstmate</td></tr>
+        <tr><td>"use context7 for &lt;library&gt;"</td><td>Pulls current docs for that library.</td></tr>
+        <tr><td>"ship it", "push safely"</td><td><code>no-mistakes</code></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2 id="orca"><span class="tag">Orca</span>The workspace</h2>
+    <ul class="plain">
+      <li><b>Projects</b> in the left sidebar: click one, then start a Claude chat or terminal in it.</li>
+      <li><b>Parallel work:</b> each new task gets its own worktree. Orca owns all worktrees, so never make them by hand.</li>
+      <li><b>Diffs</b> show beside the chat; review there before merging.</li>
+      <li><b>New repo:</b> <code>orca repo add --path ~/code/&lt;name&gt;</code>, or the + next to Projects.</li>
+      <li><b>Check it's up:</b> <code>orca status</code>.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 id="crew"><span class="tag">Crew</span>firstmate</h2>
+    <ul class="plain">
+      <li><b>Start:</b> ask for agents in any chat, or click <b>firstmate</b> in Orca. It calls you "captain".</li>
+      <li><b>First time per repo:</b> pick ship mode <b>no-mistakes</b>, leave yolo off.</li>
+      <li><b>It works on its own clone</b> and hands back PR links. Say <span class="say">merge it</span>, then <code>git pull</code> in <code>~/code/&lt;repo&gt;</code>.</li>
+      <li><b>Cost:</b> three agents use about three times the allowance. Start with two.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 id="ship"><span class="tag">Ship</span>Git and no-mistakes</h2>
+    <pre>git push no-mistakes &lt;branch&gt;   <span class="c"># review, tests, PR, CI; stops to ask if risky</span>
+git push                        <span class="c"># plain push, skips the checks</span>
+git diff                        <span class="c"># side by side via delta; n / N jump between files</span></pre>
+    <p class="muted">Nothing goes to <code>main</code> without your say-so. Merges wait for you.</p>
+  </section>
+
+  <section>
+    <h2 id="shell"><span class="tag">Shell</span>Ghostty and zsh</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Do</th><th>Type</th></tr></thead>
+      <tbody>
+        <tr><td>Drop-down terminal from any app</td><td><kbd>Cmd `</kbd></td></tr>
+        <tr><td>Accept the grey suggestion</td><td><kbd>→</kbd></td></tr>
+        <tr><td>Search every command you've run</td><td><kbd>Ctrl R</kbd></td></tr>
+        <tr><td>Jump to a folder you've visited</td><td><code>z produce</code> · <code>zi</code> to pick</td></tr>
+        <tr><td>Pick a file / a folder</td><td><kbd>Ctrl T</kbd> · <kbd>Option C</kbd></td></tr>
+        <tr><td>List files (icons, git status, age)</td><td><code>ls</code> · <code>ll</code> · <code>la</code> · <code>lt</code> tree</td></tr>
+        <tr><td>Read a file with colors</td><td><code>cat file.py</code> (bat)</td></tr>
+        <tr><td>Reload Ghostty after editing its config</td><td><kbd>Cmd Shift ,</kbd></td></tr>
+      </tbody>
+    </table></div>
+    <p class="muted">Red text while typing means the command doesn't exist. A red <code>❯</code> means the last command failed.</p>
+  </section>
+
+  <section>
+    <h2 id="nvim"><span class="tag">Edit</span>LazyVim</h2>
+    <div class="table-wrap"><table>
+      <tbody>
+        <tr><td>Find a file · search text · file tree</td><td><kbd>Space Space</kbd> · <kbd>Space /</kbd> · <kbd>Space e</kbd></td></tr>
+        <tr><td>Git screen (lazygit)</td><td><kbd>Space g g</kbd></td></tr>
+        <tr><td>Claude in a side panel</td><td><kbd>Space a c</kbd></td></tr>
+        <tr><td>Send selected code to Claude</td><td>select, then <kbd>Space a s</kbd></td></tr>
+        <tr><td>Accept / reject Claude's change</td><td><kbd>Space a a</kbd> · <kbd>Space a d</kbd></td></tr>
+        <tr><td>Forgot a key</td><td><kbd>Space</kbd> and wait for the menu</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2 id="data"><span class="tag">Data</span>Finance and research servers</h2>
+    <p>Just ask in plain words; Claude picks the server. Examples: <span class="say">pull RRP from FRED</span>, <span class="say">insider buys for NVDA</span>, <span class="say">NVDA's latest 10-Q</span>, <span class="say">find arXiv papers on latent SDEs</span>, <span class="say">what's in my book</span> (Norman).</p>
+    <p class="muted">Servers: edgartools, fred, openinsider, norman, obsidian-vault (your notes), arxiv, playwright, plus SnapTrade, FMP, Twelve Data, Alpha Vantage and Firecrawl from claude.ai.</p>
+  </section>
+
+  <section>
+    <h2 id="where"><span class="tag">Where</span>Where things live</h2>
+    <div class="table-wrap"><table>
+      <tbody>
+        <tr><td>Repos</td><td><code>~/code/*</code>; stock-forecasting stays in <code>~/1_Programming_Workspaces</code></td></tr>
+        <tr><td>Your rules for every session</td><td><code>~/.claude/CLAUDE.md</code></td></tr>
+        <tr><td>Per-repo rules</td><td><code>AGENTS.md</code> (CLAUDE.md links to it)</td></tr>
+        <tr><td>Your own skills (crew, phase-gate)</td><td><code>~/.agents/skills</code></td></tr>
+        <tr><td>Shell</td><td><code>~/.zshrc</code> · secrets in <code>~/.zprofile</code></td></tr>
+        <tr><td>Ghostty · prompt · nvim</td><td><code>~/Library/Application Support/com.mitchellh.ghostty/config.ghostty</code> · <code>~/.config/starship.toml</code> · <code>~/.config/nvim</code></td></tr>
+        <tr><td>Orca, Desktop settings</td><td>Change them in each app's Settings, not by file</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2 id="fix"><span class="tag">Fix</span>When something's off</h2>
+    <pre>~/.local/bin/mcp-check             <span class="c"># a data server looks broken</span>
+claude mcp list                    <span class="c"># which servers are connected</span>
+claude auth status                 <span class="c"># "claude.ai" = Max plan, "api_key" = billing the API</span>
+brew upgrade --cask claude-code    <span class="c"># update Claude Code (self-update is off)</span>
+orca status                        <span class="c"># Orca not responding</span>
+cd ~/code/firstmate &amp;&amp; bash bin/fm-bootstrap.sh   <span class="c"># firstmate health; silent = fine</span></pre>
+    <div class="note"><b>Don't delete</b> <code>~/.local/node</code> or the <code>~/.local/bin/claude</code> link: the data servers and your nightly Norman run depend on them. After editing Claude Desktop's config, quit and reopen the app.</div>
+  </section>
+</main>

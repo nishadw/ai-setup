@@ -1,0 +1,77 @@
+# ~/.zshrc: interactive shells. The login PATH and secrets live in ~/.zprofile.
+# Previous version: ~/.zshrc.bak-pre-cleanup-2026-11-29
+
+# ---------- PATH ----------
+# ~/.zprofile already builds PATH (~/.local/bin, Python 3.11, Homebrew). Only add what it lacks, and never
+# prepend /usr/bin or /usr/local/bin: that put Apple's git and old tools ahead of Homebrew's.
+export BUN_INSTALL="$HOME/.bun"
+export PATH="$HOME/.local/bin:$PATH:$BUN_INSTALL/bin"
+typeset -U path PATH                       # drop duplicate entries
+[ -f "$HOME/.local/bin/env" ] && . "$HOME/.local/bin/env"
+
+# ---------- History: big, shared across tabs, no duplicates ----------
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=50000
+SAVEHIST=50000
+setopt SHARE_HISTORY HIST_IGNORE_ALL_DUPS HIST_IGNORE_SPACE HIST_REDUCE_BLANKS EXTENDED_HISTORY
+setopt AUTO_CD INTERACTIVE_COMMENTS        # type a folder name to cd into it; allow # comments
+
+# ---------- Completion: case-insensitive, arrow-key menu ----------
+autoload -Uz compinit && compinit -C
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
+zstyle ':completion:*' menu select
+
+# ---------- OCaml: opam's own quiet init (switch: default) ----------
+[[ -r "$HOME/.opam/opam-init/init.zsh" ]] && source "$HOME/.opam/opam-init/init.zsh" >/dev/null 2>&1
+
+# ---------- nvm: loaded the first time you type `nvm` ----------
+# node itself is ~/.local/bin/node (v22), which every MCP server uses, so shells don't need nvm at start.
+export NVM_DIR="$HOME/.nvm"
+nvm() { unset -f nvm; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"; nvm "$@"; }
+
+# ---------- Python: the framework 3.11 ----------
+alias python="/Library/Frameworks/Python.framework/Versions/3.11/bin/python3"
+alias python3="/Library/Frameworks/Python.framework/Versions/3.11/bin/python3"
+alias pip="/Library/Frameworks/Python.framework/Versions/3.11/bin/pip3"
+alias pip3="/Library/Frameworks/Python.framework/Versions/3.11/bin/pip3"
+
+# ---------- bun completions ----------
+[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"
+
+
+# ---------- Machine-only settings (personal details, not in the ai-setup repo) ----------
+[ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"
+
+# ---------- Claude Code stays on the Max plan ----------
+# ANTHROPIC_API_KEY is exported in ~/.zprofile for Norman's judge. Claude Code would pick it up and bill
+# the API instead of Max, so `claude` typed in a shell runs without it.
+alias claude='env -u ANTHROPIC_API_KEY claude'
+
+# ---------- Prompt, jumping, fuzzy search ----------
+export FZF_DEFAULT_OPTS="--height 40% --layout reverse --border rounded \
+  --color=bg+:#313244,bg:-1,spinner:#f5e0dc,hl:#f38ba8,fg:#cdd6f4,header:#f38ba8,info:#cba6f7 \
+  --color=pointer:#f5e0dc,marker:#b4befe,fg+:#cdd6f4,prompt:#cba6f7,hl+:#f38ba8,border:#45475a"
+eval "$(starship init zsh)"      # prompt: folder, git branch and state, slow-command timer
+eval "$(zoxide init zsh)"        # z <part-of-folder-name> to jump; zi to pick from a list
+source <(fzf --zsh)              # Ctrl+R history, Ctrl+T file picker, Option+C folder picker
+
+# ---------- Nicer everyday commands ----------
+alias ls='eza --group-directories-first'
+alias ll='eza -l --git --group-directories-first --time-style=relative'
+alias la='eza -la --git --group-directories-first --time-style=relative'
+alias lt='eza --tree --level=2 --group-directories-first --git-ignore'
+alias cat='bat --paging=never'     # colors + line numbers; acts like plain cat when piped
+
+# ---------- Suggestions and highlighting (highlighting must load last) ----------
+ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#6c7086'
+ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+source /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+
+# ---------- File icons in Ghostty and Orca (both draw Symbols Nerd Font). Terminal.app stays plain. ----------
+if [[ $TERM_PROGRAM == ghostty || -n $ORCA_APP_VERSION ]]; then
+  alias ls='eza --group-directories-first --icons=auto'
+  alias ll='eza -l --git --group-directories-first --time-style=relative --icons=auto'
+  alias la='eza -la --git --group-directories-first --time-style=relative --icons=auto'
+  alias lt='eza --tree --level=2 --group-directories-first --git-ignore --icons=auto'
+fi

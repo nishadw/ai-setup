@@ -1,0 +1,46 @@
+# Working agreement
+
+## Align before building
+- Start with `/grill-me` — or `/grill-with-docs` inside a repo — and reach
+  agreement on the goal before writing code.
+
+## Build in small verified steps
+- Small, verified steps. Each one leaves the tree working.
+- Use `/tdd` for features and for bugs: failing test first, then the fix.
+- Before a big job (several files, several steps, or more than about an hour of
+  work), offer in one line to run it phase by phase. Use the `phase-gate` skill
+  only if he says go. Never phase-gate without that go.
+
+## Prove it before saying done
+- Run the tests and the type checks before claiming anything works.
+- Show the evidence — the command and its output, not a summary of it.
+
+## Repo instructions
+- `AGENTS.md` is the source of truth in each repo. `CLAUDE.md` is a symlink
+  to it. Edit `AGENTS.md`, never the symlink.
+
+## Python
+- Use the repo's own environment. Never the base interpreter.
+
+## Git
+- Never push to `main`, force-push, or delete a branch without asking.
+
+## Worktrees
+- Orca owns every worktree. Never create one with `claude --worktree`,
+  `git worktree add` or treehouse. firstmate runs on Orca's backend
+  (`~/code/firstmate/config/backend` = `orca`), so its tasks get Orca worktrees too.
+
+## MCP servers
+- Launch every server by absolute path, never `npx`. `npx -y` re-resolves the
+  package on each launch and blows the connect timeout. That is what made FRED
+  look broken for weeks. Never "simplify" a server back to `npx`.
+- Node servers run as `/Users/nishad/.local/bin/node <abs entrypoint>`. That
+  node links to `~/.local/node` (v22). Every node server depends on it, so
+  never delete `~/.local/node`. Packages live in `~/.local/lib/node_modules`.
+- Other launchers: `edgartools` on the framework Python 3.11, `arxiv` at
+  `~/.local/bin/arxiv-mcp-server`, `norman` at `~/.local/bin/norman-mcp`.
+- Two configs must agree: `~/.claude.json` (Claude Code, `claude mcp list`)
+  and `~/Library/Application Support/Claude/claude_desktop_config.json`.
+- Claude Desktop reads its config once, at launch. After editing it, quit and
+  reopen the app.
+- Before calling a server broken, run `~/.local/bin/mcp-check`.

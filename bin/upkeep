@@ -1,0 +1,50 @@
+#!/bin/zsh
+# upkeep: weekly maintenance for the AI setup. Safe to run any time.
+# Updates everything, checks health, and refreshes the repo's snapshots.
+# Usage: upkeep          full run
+#        upkeep --check  health checks only, change nothing
+set -u
+REPO="${0:A:h:h}"
+check_only=false; [[ "${1:-}" == "--check" ]] && check_only=true
+fails=()
+step() { printf '\n\033[1;35m== %s\033[0m\n' "$1"; }
+run()  { "$@" || fails+=("$*"); }
+
+if ! $check_only; then
+  step "Homebrew: Claude Code, Orca, Ghostty, shell tools"
+  run brew update --quiet
+  run brew upgrade
+  run brew cleanup --quiet
+
+  step "Claude Code plugins"
+  for p in mattpocock-skills code-review commit-commands pyright-lsp security-guidance context7; do
+    run env -u ANTHROPIC_API_KEY claude plugin update "$p@claude-plugins-official"
+  done
+
+  step "LazyVim plugins"
+  run nvim --headless "+Lazy! sync" +qa
+
+  step "no-mistakes and firstmate"
+  run no-mistakes update
+  run git -C "$HOME/code/firstmate" pull --ff-only --quiet
+fi
+
+step "Health"
+run "$HOME/.local/bin/mcp-check"
+auth=$(env -u ANTHROPIC_API_KEY claude auth status 2>/dev/null | sed -n 's/.*"authMethod": *"\([^"]*\)".*/\1/p')
+echo "Claude login: ${auth:-unknown}   (claude.ai = Max plan)"
+[[ "$auth" == "claude.ai" ]] || fails+=("Claude is not on the Max plan login")
+[[ -L "$HOME/.local/bin/claude" ]] || fails+=("~/.local/bin/claude link is missing (Norman's nightly run needs it)")
+(cd "$HOME/code/firstmate" && bash bin/fm-bootstrap.sh) || fails+=("firstmate bootstrap")
+
+if ! $check_only; then
+  step "Refresh snapshots in $REPO"
+  run "$REPO/bin/snapshot"
+  git -C "$REPO" status --short
+fi
+
+step "Done"
+if (( ${#fails} )); then
+  printf '\033[1;31m%d problem(s):\033[0m\n' ${#fails}; printf '  - %s\n' "${fails[@]}"; exit 1
+fi
+printf '\033[1;32mAll good.\033[0m Restart Claude sessions if anything updated.\n'
