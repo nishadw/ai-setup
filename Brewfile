@@ -33,12 +33,16 @@ brew "python@3.13"
 brew "git-filter-repo"
 # Git extension for versioning large files
 brew "git-lfs"
+# Audit git repos for secrets
+brew "gitleaks"
 # GNU multiple precision arithmetic library
 brew "gmp"
 # Graph visualization software from AT&T and Bell Labs
 brew "graphviz"
 # Lightweight and flexible command-line JSON processor
 brew "jq"
+# Statically typed programming language for the JVM
+brew "kotlin"
 # Simple terminal UI for git commands
 brew "lazygit"
 # Ambitious Vim-fork focused on extensibility and agility

@@ -24,10 +24,7 @@ zstyle ':completion:*' menu select
 # ---------- OCaml: opam's own quiet init (switch: default) ----------
 [[ -r "$HOME/.opam/opam-init/init.zsh" ]] && source "$HOME/.opam/opam-init/init.zsh" >/dev/null 2>&1
 
-# ---------- nvm: loaded the first time you type `nvm` ----------
-# node itself is ~/.local/bin/node (v22), which every MCP server uses, so shells don't need nvm at start.
-export NVM_DIR="$HOME/.nvm"
-nvm() { unset -f nvm; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"; nvm "$@"; }
+# ---------- Node: ~/.local/bin/node (v22), which every MCP server uses. nvm was removed 2026-11-30. ----------
 
 # ---------- Python: the framework 3.11 ----------
 alias python="/Library/Frameworks/Python.framework/Versions/3.11/bin/python3"
