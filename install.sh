@@ -28,6 +28,8 @@ link skills/crew                "$HOME/.agents/skills/crew"
 link skills/phase-gate          "$HOME/.agents/skills/phase-gate"
 link skills/concise             "$HOME/.agents/skills/concise"
 link skills/stop-slop           "$HOME/.agents/skills/stop-slop"
+link skills/dobby               "$HOME/.agents/skills/dobby"
+link bin/dobby                  "$HOME/.local/bin/dobby"
 link bin/upkeep                 "$HOME/.local/bin/upkeep"
 link bin/mcp-check              "$HOME/.local/bin/mcp-check"
 link bin/mcp-sync               "$HOME/.local/bin/mcp-sync"
@@ -76,5 +78,6 @@ cat <<'EOF'
   3. ~/.zshrc.local    SEC_USER_AGENT and NORMAN_EMAIL
   4. MCP servers       put FRED_API_KEY, EDGAR_IDENTITY, STOCKS_PASSWORD in ~/.config/ai-setup/mcp.env, then: mcp-sync
   5. Orca              Settings > Appearance: terminal theme Catppuccin Mocha, font SF Mono 11
-  6. Restart Ghostty, Orca and every Claude session.  Then run:  upkeep --check
+  6. Restart Ghostty, Orca and every Claude session.  Then run:  dobby check
+  7. Weekly Dobby: see README (orca automations create ... --name dobby)
 EOF

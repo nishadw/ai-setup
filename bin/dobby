@@ -1,0 +1,182 @@
+#!/bin/zsh
+# dobby: the house-elf that keeps this Mac's AI setup healthy and up to date.
+#
+#   dobby check            health checks, no changes        (was: upkeep --check)
+#   dobby update           update everything by hand        (was: upkeep)
+#   dobby gather [--daily] build the weekly report; exit 0 if Dobby has work (Orca's precheck)
+#                          --daily: exit 0 only when a health check fails
+#   dobby apply <what>     apply one update: brew <name> | plugins | nvim | no-mistakes | firstmate
+#   dobby verify           health + toolchain builds + repo smoke tests, after applying
+#   dobby rollback nvim    put LazyVim plugins back to the committed lockfile
+#   dobby daily            run by launchd at 18:00: silent when healthy, else notify and start a Dobby fix in Orca
+#   dobby notify <text>    macOS notification
+#
+# The weekly Orca automation "dobby" runs `dobby gather` as its precheck, then Claude follows
+# skills/dobby/SKILL.md: apply the safe updates, verify, and open a pull request for review.
+set -u
+SELF=${0:A}; REPO=${SELF:h:h}
+STATE=$HOME/.local/var/dobby; mkdir -p "$STATE"
+PY=/Library/Frameworks/Python.framework/Versions/3.11/bin/python3
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1   # keep old versions on disk until verified
+fails=(); warns=()
+say()  { printf '\n\033[1;35m== %s\033[0m\n' "$1"; }
+run()  { "$@" || fails+=("$*"); }
+noapi() { env -u ANTHROPIC_API_KEY "$@"; }
+
+health() {   # fills fails[] and warns[]
+  say "Health"
+  "$REPO/bin/mcp-check" || fails+=("mcp-check")
+  auth=$(noapi "$HOME/.local/bin/claude" auth status </dev/null 2>/dev/null | sed -n 's/.*"authMethod": *"\([^"]*\)".*/\1/p')
+  echo "Claude login (headless): ${auth:-unknown}   (claude.ai or oauth_token = Max plan)"
+  [[ "$auth" == claude.ai || "$auth" == oauth_token ]] || fails+=("Claude headless login is '${auth:-none}', not the Max plan")
+  [[ -L "$HOME/.local/bin/claude" ]] || fails+=("~/.local/bin/claude link missing (Norman's nightly run needs it)")
+  /usr/bin/security find-generic-password -a "$USER" -s claude-code-oauth-token >/dev/null 2>&1 \
+    || warns+=("no long-lived Claude token in the Keychain: unattended runs stop when the login expires")
+  fm=$(cd "$HOME/code/firstmate" 2>/dev/null && bash bin/fm-bootstrap.sh 2>&1)
+  [[ -z "$fm" ]] || warns+=("firstmate bootstrap: ${fm//$'\n'/; }")
+  free=$(df -g / | awk 'NR==2{print $4}')
+  (( free < 20 )) && warns+=("only ${free} GB free on disk")
+  return 0
+}
+
+report_end() {
+  (( ${#warns} )) && { printf '\033[1;33mwarnings:\033[0m\n'; printf '  - %s\n' "${warns[@]}"; }
+  if (( ${#fails} )); then printf '\033[1;31m%d problem(s):\033[0m\n' ${#fails}; printf '  - %s\n' "${fails[@]}"; return 1; fi
+  printf '\033[1;32mAll good.\033[0m\n'
+}
+
+cmd=${1:-help}; shift 2>/dev/null
+case $cmd in
+check)
+  health; report_end ;;
+
+update)
+  say "Homebrew";           run brew update --quiet; run brew upgrade; run brew cleanup --quiet
+  say "Claude plugins";     "$SELF" apply plugins
+  say "LazyVim";            "$SELF" apply nvim
+  say "no-mistakes, firstmate"; "$SELF" apply no-mistakes; "$SELF" apply firstmate
+  health
+  say "Snapshot";           run "$REPO/bin/snapshot"; git -C "$REPO" status --short
+  report_end ;;
+
+gather)
+  if [[ "${1:-}" == --daily ]]; then
+    health >/dev/null 2>&1
+    (( ${#fails} )) && exit 0 || exit 1
+  fi
+  brew update --quiet >/dev/null 2>&1
+  health > "$STATE/health.txt" 2>&1
+  git -C "$HOME/code/firstmate" fetch -q 2>/dev/null
+  behind=$(git -C "$HOME/code/firstmate" rev-list --count HEAD..@{u} 2>/dev/null || echo 0)
+  brew outdated --json=v2 2>/dev/null > "$STATE/outdated.json"
+  printf '%s\n' "${fails[@]}" > "$STATE/fails.txt"; printf '%s\n' "${warns[@]}" > "$STATE/warns.txt"
+  $PY -I - "$STATE" "$behind" <<'EOF'
+import json, re, sys, datetime, pathlib
+state, behind = pathlib.Path(sys.argv[1]), int(sys.argv[2])
+out = json.loads((state / "outdated.json").read_text() or '{"formulae":[],"casks":[]}')
+lines = lambda f: [l for l in (state / f).read_text().splitlines() if l.strip()]
+# Never applied unattended: apps that would restart under the bot, and toolchains the user's code depends on.
+PROPOSE_ONLY = {"orca": "restarts the Orca app, which would end Dobby's own run",
+                "stablyai/orca/orca": "restarts the Orca app, which would end Dobby's own run",
+                "ghostty": "app restart; do it when you next quit Ghostty"}
+TOOLCHAIN = re.compile(r"^(python(@.*)?|node(@.*)?|openjdk(@.*)?|kotlin|ocaml|opam|rust|rustup|git|gh|uv)$")
+major = lambda v: (re.findall(r"\d+", str(v)) or ["0"])[0]
+safe, propose = [], []
+for kind, items in (("formula", out.get("formulae", [])), ("cask", out.get("casks", []))):
+    for i in items:
+        have = i["installed_versions"]; have = have[-1] if isinstance(have, list) else have
+        row = {"kind": kind, "name": i["name"], "from": have, "to": i["current_version"]}
+        if i.get("pinned"):
+            continue
+        if i["name"] in PROPOSE_ONLY:
+            propose.append({**row, "why": PROPOSE_ONLY[i["name"]]})
+        elif TOOLCHAIN.match(i["name"]) and major(have) != major(i["current_version"]):
+            propose.append({**row, "why": "major version of a toolchain your code builds with"})
+        elif major(have) != major(i["current_version"]):
+            propose.append({**row, "why": "major version jump"})
+        else:
+            safe.append(row)
+report = {"date": datetime.date.today().isoformat(), "health_failures": lines("fails.txt"),
+          "warnings": lines("warns.txt"), "safe": safe, "propose": propose, "firstmate_behind": behind,
+          "always": ["plugins", "nvim", "no-mistakes"]}
+(state / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+print(f"dobby: {len(safe)} safe, {len(propose)} to propose, {len(report['health_failures'])} failing, firstmate {behind} behind")
+work = safe or propose or report["health_failures"] or behind
+sys.exit(0 if work else 1)
+EOF
+  ;;
+
+apply)
+  what=${1:-}; name=${2:-}
+  case $what in
+  brew)
+    allowed=$($PY -I -c 'import json,sys;r=json.load(open(sys.argv[1]));print(" ".join(x["name"] for x in r["safe"]))' "$STATE/report.json" 2>/dev/null)
+    [[ " $allowed " == *" $name "* ]] || { echo "dobby: '$name' is not on this week's safe list; refusing"; exit 2; }
+    kind=$($PY -I -c 'import json,sys;r=json.load(open(sys.argv[1]));print(next(x["kind"] for x in r["safe"] if x["name"]==sys.argv[2]))' "$STATE/report.json" "$name")
+    if [[ $kind == cask ]]; then brew upgrade --cask "$name"; else brew upgrade --formula "$name"; fi
+    rc=$?; echo "$(date +%F) brew $name rc=$rc" >> "$STATE/applied.log"; exit $rc ;;
+  plugins)
+    for p in $(cat "$REPO/claude/plugins.txt"); do noapi claude plugin update "$p" </dev/null | tail -1; done ;;
+  nvim)
+    nvim --headless "+Lazy! sync" +qa 2>&1 | tail -2 ;;
+  no-mistakes)
+    no-mistakes update 2>&1 | tail -2 ;;
+  firstmate)
+    git -C "$HOME/code/firstmate" rev-parse HEAD > "$STATE/firstmate.before"
+    git -C "$HOME/code/firstmate" pull --ff-only --quiet ;;
+  *) echo "usage: dobby apply brew <name> | plugins | nvim | no-mistakes | firstmate"; exit 2 ;;
+  esac ;;
+
+verify)
+  health
+  say "Toolchains"
+  V=$STATE/verify; mkdir -p "$V/ml/bin"; cd "$V"
+  t() { local n=$1; shift; local o; o=$("$@" 2>&1 | tail -1); [[ "$o" == hello ]] && echo "ok    $n" || { echo "FAIL  $n: $o"; fails+=("toolchain $n"); }; }
+  [[ -d hello_rs ]] || cargo new -q hello_rs
+  print -r -- 'fn main(){println!("hello");}' > hello_rs/src/main.rs
+  t Rust     sh -c 'cd hello_rs && cargo run -q'
+  print -r -- '(lang dune 3.0)' > ml/dune-project; print -r -- '(executable (name main))' > ml/bin/dune
+  print -r -- 'let () = print_endline "hello"' > ml/bin/main.ml
+  t OCaml    sh -c 'cd ml && eval $(opam env --switch=default) && dune exec ./bin/main.exe 2>/dev/null'
+  print -r -- 'fun main() { println("hello") }' > h.kt
+  t Kotlin   sh -c 'kotlinc h.kt -include-runtime -d h.jar 2>/dev/null && java -jar h.jar'
+  print -r -- 'class H { public static void main(String[] a){ System.out.println("hello"); } }' > H.java
+  t Java     sh -c 'javac H.java && java H'
+  print -r -- '#include <stdio.h>
+int main(){puts("hello");}' > h.c
+  t C        sh -c 'clang h.c -o hc && ./hc'
+  t Python   $PY -I -c 'print("hello")'
+  t Node     "$HOME/.local/bin/node" -e 'console.log("hello")'
+  say "Repo smoke tests"
+  (cd "$HOME/code/job-crawler" && env -u POSTHOG_API_KEY $PY -m unittest -q test_main >/dev/null 2>&1) \
+    && echo "ok    job-crawler unittest" || { echo "FAIL  job-crawler unittest"; fails+=("job-crawler tests"); }
+  (cd "$HOME/code/website" && "$HOME/.local/bin/node" node_modules/typescript/bin/tsc --noEmit >/dev/null 2>&1) \
+    && echo "ok    website tsc" || { echo "FAIL  website tsc"; fails+=("website typecheck"); }
+  (cd "$HOME/code/pokr_texas_holdem" && mkdir -p "$V/pokr" && javac -nowarn -d "$V/pokr" $(find . -name '*.java' -not -path './build/*') 2>/dev/null) \
+    && echo "ok    pokr javac" || { echo "FAIL  pokr javac"; fails+=("pokr_texas_holdem build"); }
+  report_end ;;
+
+rollback)
+  case ${1:-} in
+  nvim) git -C "$REPO" checkout -- nvim/lazy-lock.json && nvim --headless "+Lazy! restore" +qa 2>&1 | tail -1 ;;
+  firstmate) [[ -f "$STATE/firstmate.before" ]] && git -C "$HOME/code/firstmate" checkout -q "$(cat "$STATE/firstmate.before")" ;;
+  *) echo "usage: dobby rollback nvim | firstmate  (Homebrew updates cannot be rolled back automatically)"; exit 2 ;;
+  esac ;;
+
+daily)
+  LOG="$HOME/Library/Logs/dobby-daily.log"
+  { print "=== $(date '+%Y-%m-%d %H:%M')"; health; report_end; } > "$LOG" 2>&1 && exit 0
+  n=${#fails}
+  "$SELF" notify "Dobby found ${n} problem(s). Log: ~/Library/Logs/dobby-daily.log"
+  if orca status --json 2>/dev/null | grep -q '"reachable": true'; then
+    orca agent launch --agent claude --surface terminal --worktree "path:$REPO" \
+      --prompt "Dobby, fix mode: the daily health check failed. Follow the dobby skill's fix mode. Log: $LOG" >/dev/null 2>&1
+  fi
+  exit 1 ;;
+
+notify)
+  osascript -e "display notification \"${*//\"/}\" with title \"Dobby\" sound name \"Glass\"" ;;
+
+*)
+  sed -n '2,16p' "$SELF" | sed 's/^# \{0,1\}//' ;;
+esac

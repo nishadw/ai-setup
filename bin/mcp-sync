@@ -122,6 +122,9 @@ def sync_desktop(servers, secrets):
         def do():
             cfg["mcpServers"] = want
             DESKTOP.write_text(json.dumps(cfg, indent=2) + "\n")
+            stamp = HOME / ".config/ai-setup/desktop-servers.synced"
+            stamp.parent.mkdir(parents=True, exist_ok=True)
+            stamp.touch()   # mcp-check compares Desktop's start time to this, not to the file's mtime
         act(f"set Claude Desktop servers to: {', '.join(want) or 'none'}  (quit and reopen Desktop)", do)
 
 

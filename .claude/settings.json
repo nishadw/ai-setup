@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dobby:*)",
+      "Bash(mcp-sync:*)",
+      "Bash(mcp-check)",
+      "Bash(/Users/nishad/code/ai-setup/bin/snapshot)",
+      "Bash(ln -sfn /Users/nishad/code/ai-setup/bin/claude-wrapper /Users/nishad/.local/bin/claude)",
+      "Bash(git -C /Users/nishad/code/ai-setup switch:*)",
+      "Bash(git -C /Users/nishad/code/ai-setup pull --ff-only)",
+      "Bash(git switch:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push origin dobby/*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr list:*)",
+      "Read"
+    ],
+    "deny": [
+      "Bash(sudo:*)",
+      "Bash(rm:*)",
+      "Bash(brew:*)",
+      "Bash(git push origin main:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git reset:*)",
+      "Bash(gh pr merge:*)"
+    ]
+  }
+}

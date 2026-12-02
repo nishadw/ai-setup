@@ -27,6 +27,7 @@ HOME = Path.home()
 DESKTOP_CFG = HOME / "Library/Application Support/Claude/claude_desktop_config.json"
 NODE_HOME = HOME / ".local/node"
 REGISTRY = Path(__file__).resolve().parent.parent / "mcp" / "servers.toml"
+SERVERS_STAMP = HOME / ".config/ai-setup/desktop-servers.synced"
 
 problems = []
 
@@ -139,7 +140,10 @@ def check_staleness():
         ["ps", "-o", "lstart=", "-p", pids[0]], capture_output=True, text=True
     ).stdout.strip()
     boot = datetime.strptime(started, "%a %b %d %H:%M:%S %Y")
-    edited = datetime.fromtimestamp(DESKTOP_CFG.stat().st_mtime)
+    # Desktop rewrites this file itself (its preferences live here too), so the file's mtime is noise.
+    # mcp-sync stamps SERVERS_STAMP whenever it changes Desktop's servers; that is the edit that matters.
+    stamp = SERVERS_STAMP if SERVERS_STAMP.exists() else DESKTOP_CFG
+    edited = datetime.fromtimestamp(stamp.stat().st_mtime)
     if edited > boot:
         note(False, f"config edited {edited:%Y-%m-%d %H:%M} but the app has been "
                     f"running since {boot:%Y-%m-%d %H:%M} -- quit and reopen "
