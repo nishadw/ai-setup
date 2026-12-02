@@ -32,8 +32,8 @@ link bin/upkeep                 "$HOME/.local/bin/upkeep"
 link bin/mcp-check              "$HOME/.local/bin/mcp-check"
 link bin/mcp-sync               "$HOME/.local/bin/mcp-sync"
 [[ -e "$HOME/.claude/skills" ]] || { ln -s "$HOME/.agents/skills" "$HOME/.claude/skills"; echo "linked  ~/.claude/skills"; }
-# Norman's nightly run and atlas-run call Claude at this fixed path.
-[[ -e "$HOME/.local/bin/claude" ]] || { ln -s /opt/homebrew/bin/claude "$HOME/.local/bin/claude"; echo "linked  ~/.local/bin/claude"; }
+# Norman's nightly run and atlas-run call Claude at this fixed path; the wrapper adds the Keychain token headless.
+link bin/claude-wrapper         "$HOME/.local/bin/claude"
 
 say "Fonts: SF Mono (from Terminal.app) and the Nerd Font symbols"
 mkdir -p "$HOME/Library/Fonts"
@@ -70,6 +70,8 @@ command -v no-mistakes >/dev/null || echo "TODO: install no-mistakes (curl -fsSL
 say "Left for you (secrets and app settings never live in this repo)"
 cat <<'EOF'
   1. claude            sign in with the Max account, then:  claude auth status  -> "claude.ai"
+                       for scheduled jobs:  claude setup-token, then
+                       security add-generic-password -U -a "$USER" -s claude-code-oauth-token -w
   2. ~/.zprofile       PATH lines + ANTHROPIC_API_KEY (for Norman's judge only)
   3. ~/.zshrc.local    SEC_USER_AGENT and NORMAN_EMAIL
   4. MCP servers       put FRED_API_KEY, EDGAR_IDENTITY, STOCKS_PASSWORD in ~/.config/ai-setup/mcp.env, then: mcp-sync

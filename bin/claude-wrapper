@@ -1,0 +1,17 @@
+#!/bin/zsh
+# ~/.local/bin/claude -> this file. Scheduled jobs (Norman's desk-run, atlas-run, the health check) call Claude here.
+# Interactive use passes straight through. When run without a terminal, it loads the long-lived token from
+# `claude setup-token` out of the macOS Keychain, so unattended runs survive the 30-day login expiry.
+# Store the token once with:
+#   security add-generic-password -U -a "$USER" -s claude-code-oauth-token -w
+# (it prompts for the value, so the token never lands in a file or your shell history)
+REAL=/opt/homebrew/bin/claude
+SERVICE="${CLAUDE_TOKEN_SERVICE:-claude-code-oauth-token}"
+if [[ ! -t 0 && -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
+  tok=$(/usr/bin/security find-generic-password -a "$USER" -s "$SERVICE" -w 2>/dev/null)
+  if [[ -n "$tok" ]]; then
+    export CLAUDE_CODE_OAUTH_TOKEN="$tok"
+    unset ANTHROPIC_API_KEY   # an API key outranks the token and would bill the API instead of Max
+  fi
+fi
+exec "$REAL" "$@"

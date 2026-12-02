@@ -35,6 +35,8 @@ auth=$(env -u ANTHROPIC_API_KEY claude auth status 2>/dev/null | sed -n 's/.*"au
 echo "Claude login: ${auth:-unknown}   (claude.ai = Max plan)"
 [[ "$auth" == "claude.ai" ]] || fails+=("Claude is not on the Max plan login")
 [[ -L "$HOME/.local/bin/claude" ]] || fails+=("~/.local/bin/claude link is missing (Norman's nightly run needs it)")
+/usr/bin/security find-generic-password -a "$USER" -s claude-code-oauth-token >/dev/null 2>&1 \
+  || fails+=("no long-lived Claude token in the Keychain: unattended runs stop when the login expires (claude setup-token)")
 (cd "$HOME/code/firstmate" && bash bin/fm-bootstrap.sh) || fails+=("firstmate bootstrap")
 
 if ! $check_only; then
