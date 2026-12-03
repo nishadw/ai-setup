@@ -23,7 +23,8 @@
 - Use the repo's own environment. Never the base interpreter.
 
 ## Git
-- Never push to `main`, force-push, or delete a branch without asking.
+- Never push to `main`, force-push, or delete a branch without asking. Exception: Dobby merges its own
+  `dobby/*` PRs into ai-setup when its checks pass (standing instruction, 2026-12-03).
 
 ## Worktrees
 - Orca owns every worktree. Never create one with `claude --worktree`,

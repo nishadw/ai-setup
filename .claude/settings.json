@@ -17,7 +17,10 @@
       "Bash(git push origin dobby/*)",
       "Bash(gh pr create:*)",
       "Bash(gh pr list:*)",
-      "Read"
+      "Read",
+      "Bash(gh pr merge:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr diff:*)"
     ],
     "deny": [
       "Bash(sudo:*)",
@@ -26,8 +29,7 @@
       "Bash(git push origin main:*)",
       "Bash(git push --force:*)",
       "Bash(git push -f:*)",
-      "Bash(git reset:*)",
-      "Bash(gh pr merge:*)"
+      "Bash(git reset:*)"
     ]
   }
 }
