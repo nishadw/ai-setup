@@ -81,6 +81,7 @@ PROPOSE_ONLY = {"orca": "restarts the Orca app, which would end Dobby's own run"
                 "ghostty": "app restart; do it when you next quit Ghostty"}
 TOOLCHAIN = re.compile(r"^(python(@.*)?|node(@.*)?|openjdk(@.*)?|kotlin|ocaml|opam|rust|rustup|git|gh|uv)$")
 major = lambda v: (re.findall(r"\d+", str(v)) or ["0"])[0]
+nums = lambda v: [int(n) for n in re.findall(r"\d+", str(v).split("_")[0])]   # 3.6.2_1 -> [3, 6, 2]
 safe, propose = [], []
 for kind, items in (("formula", out.get("formulae", [])), ("cask", out.get("casks", []))):
     for i in items:
@@ -88,7 +89,9 @@ for kind, items in (("formula", out.get("formulae", [])), ("cask", out.get("cask
         row = {"kind": kind, "name": i["name"], "from": have, "to": i["current_version"]}
         if i.get("pinned"):
             continue
-        if i["name"] in PROPOSE_ONLY:
+        if nums(i["current_version"]) < nums(have):
+            propose.append({**row, "why": "downgrade: Homebrew's version is older than the installed one"})
+        elif i["name"] in PROPOSE_ONLY:
             propose.append({**row, "why": PROPOSE_ONLY[i["name"]]})
         elif TOOLCHAIN.match(i["name"]) and major(have) != major(i["current_version"]):
             propose.append({**row, "why": "major version of a toolchain your code builds with"})
@@ -113,8 +116,14 @@ apply)
     allowed=$($PY -I -c 'import json,sys;r=json.load(open(sys.argv[1]));print(" ".join(x["name"] for x in r["safe"]))' "$STATE/report.json" 2>/dev/null)
     [[ " $allowed " == *" $name "* ]] || { echo "dobby: '$name' is not on this week's safe list; refusing"; exit 2; }
     kind=$($PY -I -c 'import json,sys;r=json.load(open(sys.argv[1]));print(next(x["kind"] for x in r["safe"] if x["name"]==sys.argv[2]))' "$STATE/report.json" "$name")
+    # `brew upgrade X` also upgrades X's outdated dependencies. Pin every held-back formula first so a safe
+    # update can't drag one along, then unpin. Pinned dependencies are skipped by brew upgrade.
+    held=($($PY -I -c 'import json,sys;r=json.load(open(sys.argv[1]));print(" ".join(x["name"] for x in r["propose"] if x["kind"]=="formula"))' "$STATE/report.json"))
+    newly=(); for h in $held; do brew list --pinned | grep -qx "$h" || { brew pin "$h" 2>/dev/null && newly+=("$h"); }; done
     if [[ $kind == cask ]]; then brew upgrade --cask "$name"; else brew upgrade --formula "$name"; fi
-    rc=$?; echo "$(date +%F) brew $name rc=$rc" >> "$STATE/applied.log"; exit $rc ;;
+    rc=$?
+    for h in $newly; do brew unpin "$h" 2>/dev/null; done
+    echo "$(date +%F) brew $name rc=$rc" >> "$STATE/applied.log"; exit $rc ;;
   plugins)
     for p in $(cat "$REPO/claude/plugins.txt"); do noapi claude plugin update "$p" </dev/null | tail -1; done ;;
   nvim)
