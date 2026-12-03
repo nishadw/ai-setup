@@ -1,8 +1,4 @@
 tap "stablyai/orca"
-# Cryptography and SSL/TLS Toolkit
-brew "openssl@3"
-# Interpreted, interactive, object-oriented programming language
-brew "python@3.14"
 # Official Amazon AWS command-line interface
 brew "awscli"
 # Clone of cat(1) with syntax highlighting and Git integration
@@ -17,6 +13,8 @@ brew "copilot"
 brew "eza"
 # Simple, fast and user-friendly alternative to find
 brew "fd"
+# Cryptography and SSL/TLS Toolkit
+brew "openssl@3"
 # Play, record, convert, and stream select audio and video codecs
 brew "ffmpeg"
 # Command-line fuzzy finder written in Go
@@ -59,6 +57,8 @@ brew "pkgconf"
 brew "pyright"
 # Interpreted, interactive, object-oriented programming language
 brew "python@3.11"
+# Interpreted, interactive, object-oriented programming language
+brew "python@3.14"
 # Search tool like grep and The Silver Searcher
 brew "ripgrep"
 # Prints a steam locomotive if you type sl instead of ls
@@ -81,6 +81,7 @@ brew "zsh-syntax-highlighting"
 cask "claude-code"
 # GNU Emacs text editor
 cask "emacs-app"
+# Icon-only font providing Nerd Fonts symbols for terminal fallback
 cask "font-symbols-only-nerd-font"
 # Terminal emulator that uses platform-native UI and GPU acceleration
 cask "ghostty"
