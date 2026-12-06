@@ -5,3 +5,6 @@ mattpocock-skills@claude-plugins-official
 pyright-lsp@claude-plugins-official
 security-guidance@claude-plugins-official
 orca-agent-view@inline
+cc-plugin-agents-md@builtin
+cc-plugin-plugin-authoring@builtin
+cc-plugin-privacy@builtin
