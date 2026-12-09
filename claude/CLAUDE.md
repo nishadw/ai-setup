@@ -24,7 +24,9 @@
 
 ## Git
 - Never push to `main`, force-push, or delete a branch without asking. Exception: Dobby merges its own
-  `dobby/*` PRs into ai-setup when its checks pass (standing instruction, 2026-12-03).
+  `dobby/*` PRs into ai-setup when its checks pass (standing instruction, 2026-12-03). Exception: the
+  norman-fixer bot (`tools/desk-fix` in stock-forecasting) merges its own `norman-fix/*` PRs into
+  stock-forecasting when CI passes and no file is in its protected list (standing instruction, 2026-12-09).
 
 ## Worktrees
 - Orca owns every worktree. Never create one with `claude --worktree`,
