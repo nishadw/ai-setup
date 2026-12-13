@@ -72,3 +72,6 @@ if [[ $TERM_PROGRAM == ghostty || -n $ORCA_APP_VERSION ]]; then
   alias la='eza -la --git --group-directories-first --time-style=relative --icons=auto'
   alias lt='eza --tree --level=2 --group-directories-first --git-ignore --icons=auto'
 fi
+
+# ---------- Browsers stay invisible (2026-12-13: "never want to see these tabs") ----------
+export CHROME_DEVTOOLS_AXI_HEADED=0

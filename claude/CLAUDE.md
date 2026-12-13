@@ -33,6 +33,14 @@
   `git worktree add` or treehouse. firstmate runs on Orca's backend
   (`~/code/firstmate/config/backend` = `orca`), so its tasks get Orca worktrees too.
 
+## Browsers
+- Every automated browser runs headless; the user never wants to see automation windows or tabs.
+  Playwright launches with `--headless` (set in `mcp/servers.toml`). Never set
+  `CHROME_DEVTOOLS_AXI_HEADED=1` or `--headed`.
+- Claude in Chrome drives his real, visible Chrome: use it only when he explicitly asks for it.
+- A site that needs his login (Canvas, Miro, a brokerage) is a blocker to report, not a reason to
+  open a visible window. Ask him how he wants to provide access.
+
 ## MCP servers
 - Launch every server by absolute path, never `npx`. `npx -y` re-resolves the
   package on each launch and blows the connect timeout. That is what made FRED
