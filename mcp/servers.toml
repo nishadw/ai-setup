@@ -12,8 +12,7 @@ paths = [
   "~",                                        # setup and everyday sessions in the home folder
   "~/code/stock-forecasting",
   "~/.local/var/norman/brain",                # the nightly Norman run's own clone (tools/desk-run)
-  "~/code/portfolio-notifier",
-  "~/SecondBrain",                            # where atlas-run starts Claude
+  "~/SecondBrain",                            # your notes vault
 ]
 
 [servers.fred]

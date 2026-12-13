@@ -14,7 +14,7 @@ mcp-check                   # verify
 
 | Where | Servers | claude.ai connectors |
 |---|---|---|
-| Finance paths: `~`, stock-forecasting, the nightly Norman clone, portfolio-notifier, SecondBrain | fred, edgartools, openinsider, norman, obsidian-vault, plus the user-scope ones | on |
+| Finance paths: `~`, stock-forecasting, the nightly Norman clone, SecondBrain | fred, edgartools, openinsider, norman, obsidian-vault, plus the user-scope ones | on |
 | Every other repo in `~/code` | playwright, arxiv, github, context7 | off (`disableClaudeAiConnectors` in `.claude/settings.local.json`, git-excluded) |
 | Claude Desktop | none | its own account connectors |
 
