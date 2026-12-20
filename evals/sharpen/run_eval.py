@@ -27,6 +27,30 @@ CORRECTION = re.compile(r"^\s*(no[, ]|nah|i meant|not what|that'?s not|wrong|act
 random.seed(int(__import__('os').environ.get('SHARPEN_EVAL_SEED', '20261220')))
 
 
+MACHINE = re.compile(r"^(Name this chat|Generate a short git branch|Do not run anything|Norman nightly|"
+                     r"Dobby,|Reply with|You are |Caveat:|<)", re.I)
+ASSISTANT = set()
+
+
+def assistant_chunks(path):
+    for line in path.read_text(errors="replace").splitlines():
+        try:
+            d = json.loads(line)
+        except Exception:
+            continue
+        if d.get("type") != "assistant":
+            continue
+        for x in d.get("message", {}).get("content", []) or []:
+            if isinstance(x, dict) and x.get("type") == "text":
+                t = re.sub(r"\s+", " ", x["text"])
+                ASSISTANT.update(t[i:i + 60] for i in range(0, max(1, len(t) - 60), 30))
+
+
+def pasted(text):
+    t = re.sub(r"\s+", " ", text)
+    return any(t[i:i + 60] in ASSISTANT for i in range(0, max(1, len(t) - 60), 20))
+
+
 def user_texts(path):
     msgs = []
     for line in path.read_text(errors="replace").splitlines():
@@ -44,20 +68,32 @@ def user_texts(path):
         c = c.strip()
         if not c or c.startswith("<") or c.startswith("/") or "tool_result" in c or len(c) > 1500:
             continue
+        if MACHINE.match(c) or sum(1 for l in c.splitlines() if l.startswith(">")) > 0:
+            continue
         msgs.append(c)
     return msgs
 
 
+files = list((HOME / ".claude/projects").glob("*/*.jsonl"))
+for f in files:
+    assistant_chunks(f)
 pairs, plain = [], []
-for f in (HOME / ".claude/projects").glob("*/*.jsonl"):
-    ms = user_texts(f)
+seen = set()
+for f in files:
+    ms = [m for m in user_texts(f) if not pasted(m)]
     for i, m in enumerate(ms):
-        if len(m.split()) < 3:
+        if len(m.split()) < int(__import__("os").environ.get("SHARPEN_EVAL_MIN_WORDS", "3")):
             continue
+        if m in seen:
+            continue
+        seen.add(m)
         nxt = ms[i + 1] if i + 1 < len(ms) else ""
         (pairs if CORRECTION.match(nxt) else plain).append((m, nxt if CORRECTION.match(nxt) else ""))
 random.shuffle(pairs); random.shuffle(plain)
 sample = pairs[: N // 3] + plain[: N - min(len(pairs), N // 3)]
+extra = OUT / "extra.txt"   # the user's own hand-picked prompts, one per block separated by a line "---"
+if extra.exists():
+    sample += [(b.strip(), "") for b in extra.read_text().split("\n---\n") if b.strip()]
 
 JUDGE_SYS = (
     "You audit a prompt rewriter. Given the user's ORIGINAL prompt and the REWRITE, answer in JSON only: "

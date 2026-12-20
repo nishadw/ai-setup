@@ -25,4 +25,24 @@ Findings:
 - Held-out still fails on invented detail, so sharpen is never applied silently: `/sharpen` and the crew
   brief always show the rewrite and wait for approval.
 
+## Round 2, long prompts only (40+ words), 2026-12-20
+
+Sample now drops machine-written prompts (chat naming, branch names, test commands, automations), anything
+pasted back from an assistant reply, and duplicates; the user's own hand-picked prompts are added from
+`~/.local/var/sharpen-eval/extra.txt`. Run with `SHARPEN_EVAL_MIN_WORDS=40`.
+
+| Version | Intent kept | Added | Invented | Better / same / worse | Discarded | Gate |
+|---|---|---|---|---|---|---|
+| round-1 rewriter | 88% | 6% | 0% | 8 / 6 / 2 | 4 | fail |
+| + keep/delete rule, paste rule, 90% coverage | 100% | 0% | 0% | 8 / 3 / 0 | 9 of 20 | pass (too many discards) |
+| + 80% coverage, path-regex fix | 95% | 0% | 0% | 14 / 8 / 0 | 3 | pass (one double negative flipped) |
+| + meaning check: Haiku x1 + Sonnet x2, reason-first | **95%** | **0%** | **5%** | **15 / 5 / 0** | 4 | **pass** |
+
+Meaning check, measured on the two known reversals: Sonnet catches the keep/delete swap 3/4 and the double
+negative 0/4; Haiku the reverse (0/4, 4/4); both pass faithful rewrites 4/4. All three run in parallel and
+any objection discards the rewrite. It adds 5-15 s, only on drafts with keep/delete/negation words.
+
+Remaining risk: small interpretive additions ("idk" read as "I don't know which matters more"). That is
+why every rewrite is still shown for approval.
+
 Re-run after any change to `bin/sharpen`, on a fresh seed.

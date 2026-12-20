@@ -52,6 +52,13 @@ RULES = (
     "Never turn a request into an either/or.\n"
     "6c. A question stays the same question: never change why into whether, or how into if. If a "
     "question's grammar is ambiguous, fix only spelling and leave its wording.\n"
+    "6d. Keep every action attached to the same items. When a sentence switches between removing and "
+    "keeping (\"delete A, B, all that, just have X and Y\": A and B go, X and Y stay), keep that switch "
+    "as its own sentence or step. Never join two of the user's clauses with \"that\", \"which\" or "
+    "\"and\" if doing so could move an item from one action to another.\n"
+    "6e. Pasted or quoted material (lines starting with \">\", text inside quotes, or an earlier "
+    "reply the user pasted in) is data the user is pointing at: keep it word for word and never turn "
+    "it into instructions.\n"
     "7. Keep the user's voice: plain and direct. Never exceed min(3x the draft's length, 250 words).\n\n"
     "## The user's shorthand\n"
     "u=you, ur=your, n=and, w/=with, rn=right now, lowk=honestly/kind of, kk=okay, idk=I don't know, "
@@ -61,6 +68,9 @@ RULES = (
     'INPUT: "fix the bug in auth"\nOUTPUT: "fix the bug in auth"\n\n'
     'INPUT: "maybe clean up the service n also add retry logic and update the docs"\nOUTPUT: "1. Clean '
     'up the service.\\n2. Add retry logic.\\n3. Update the docs."\n\n'
+    'INPUT: "remove the logs tab, the settings page, all that just keep the dashboard n alerts"\nOUTPUT: '
+    '"1. Remove the logs tab, the settings page and all of that.\\n2. Keep just the dashboard and '
+    'alerts."\n\n'
     'INPUT: "explore whats causing the latency spike"\nOUTPUT: "Explore what\'s causing the latency '
     'spike."\n\n'
     'INPUT: "write a python function parse_duration that turns 1h30m into seconds"\nOUTPUT: "write a '
@@ -77,7 +87,7 @@ VERBATIM = [
     re.compile(r"@[\w./~-]+/?"),                  # @mentions
     re.compile(r"https?://\S+"),                  # URLs
     re.compile(r"`[^`]+`"),                       # code spans
-    re.compile(r"(?:~|\.{1,2})?/[\w.@~-]+(?:/[\w.@~-]+)+/?"),   # paths
+    re.compile(r"(?<![\w/])(?:~|\.{1,2})?/[\w.@~-]+(?:/[\w.@~-]+)+/?"),   # paths (not a/b/c word lists)
     re.compile(r"\b\d[\d,.:%$-]*\b"),             # numbers, dates, money, times
 ]
 
@@ -90,22 +100,72 @@ def tokens(text):
 
 
 STOP = set("about after also and any are been but can could did does doing dont done for from have here how into its just like make more need only other really should some still such than that the their them then there these they this those though thru want what when where which while will with would your youre".split())
-SHORTHAND = {"u": "you", "ur": "your", "n": "and", "rn": "now", "pls": "please", "sm": "something", "thru": "through"}
+SHORTHAND = {"u": "you", "ur": "your", "n": "and", "rn": "now", "pls": "please", "sm": "something",
+             "thru": "through", "lowk": "honestly", "tbh": "honestly", "idk": "know", "cuz": "because",
+             "prob": "probably", "esp": "especially", "bc": "because", "w/": "with", "tho": "though",
+             "kk": "okay", "ok": "okay", "abt": "about", "smth": "something", "bascially": "basically"}
+# a shorthand word counts as kept if any of these appear in the rewrite (expansions vary)
+EXPANSIONS = {"lowk": {"honestly", "kind", "kinda", "lowkey", "really"}, "tbh": {"honestly", "frankly", "truth"},
+              "idk": {"know", "sure", "unsure"}, "kk": {"okay", "ok"}}
 
 
-def content_words(text):
-    ws = re.findall(r"[a-z][a-z0-9'-]{3,}", text.lower())
-    return [w for w in ws if w not in STOP]
+def content_words(text, expand=False):
+    ws = re.findall(r"[a-z][a-z0-9'/-]{2,}", text.lower())
+    if expand:
+        ws = [SHORTHAND.get(w, w) for w in ws]
+    return [w for w in ws if w not in STOP and len(w) >= 4]
+
+
+def _kept(w, raw, dst):
+    import difflib
+    if w in dst or difflib.get_close_matches(w, dst, n=1, cutoff=0.8):
+        return True
+    return bool(EXPANSIONS.get(raw, set()) & dst)
 
 
 def coverage(draft, out):
     """Share of the draft's content words that still appear in the rewrite (typo-tolerant)."""
-    import difflib
-    src, dst = content_words(draft), set(content_words(out))
-    if not src:
+    raw = [w for w in re.findall(r"[a-z][a-z0-9'/-]{1,}", draft.lower())]
+    pairs = [(SHORTHAND.get(w, w), w) for w in raw]
+    pairs = [(e, w) for e, w in pairs if e not in STOP and len(e) >= 4]
+    dst = set(content_words(out))
+    if not pairs:
         return 1.0
-    hit = sum(1 for w in src if w in dst or difflib.get_close_matches(w, dst, n=1, cutoff=0.8))
-    return hit / len(src)
+    return sum(1 for e, w in pairs if _kept(e, w, dst)) / len(pairs)
+
+
+POLARITY = re.compile(r"\b(delete|deleted|remove|removed|drop|cut|pull|strip|keep|only|just|except|without|"
+                      r"not|no|never|don'?t|instead)\b", re.I)
+
+
+def _one_check(draft, out, model):
+    """Second model, one narrow question: did any item switch action, or any statement flip meaning?"""
+    q = ("For each sentence of the DRAFT, write its plain meaning in a few words, then the plain meaning of "
+         "the matching part of the REWRITE. Mark any pair whose meanings differ: an item moved between being "
+         "deleted/removed and kept/added, or a statement, belief or question negated or reversed (watch double "
+         "negatives such as \"how can X not\"). End with a final line that is exactly VERDICT: SAME or "
+         "VERDICT: DIFFERENT.\n\nDRAFT:\n" + draft + "\n\nREWRITE:\n" + out)
+    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    r = subprocess.run(["claude", "-p", "--model", model,
+                        "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+                        "--settings", '{"disableClaudeAiConnectors":true,"disableAllHooks":true}',
+                        "--no-session-persistence", "--max-turns", "1"],
+                       input=q, capture_output=True, text=True, timeout=120, env=env, cwd=HOME)
+    verdicts = [l for l in r.stdout.upper().splitlines() if "VERDICT:" in l]
+    return r.returncode == 0 and bool(verdicts) and "SAME" in verdicts[-1]   # no clear verdict = reject
+
+
+# Measured 2026-12-20: Sonnet catches keep/delete swaps (3/4) but misses double negatives (0/4);
+# Haiku catches double negatives (4/4) but misses keep/delete swaps (0/4). Both pass faithful
+# rewrites 4/4. So run Haiku once and Sonnet twice in parallel and reject if any sees a change.
+CHECKERS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-sonnet-5-5"]
+
+
+def polarity_check(draft, out):
+    """True only if every checker says the rewrite keeps each item's action and each statement's meaning."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(len(CHECKERS)) as ex:
+        return all(ex.map(lambda m: _one_check(draft, out, m), CHECKERS))
 
 
 def guard(draft, out):
@@ -113,14 +173,19 @@ def guard(draft, out):
     if not out.strip():
         return "empty reply"
     cov = coverage(draft, out)
-    if cov < 0.90:
+    if cov < float(os.environ.get("SHARPEN_MIN_COVERAGE", "0.80")):
         return f"dropped content ({cov:.0%} of the draft's words kept)"
     missing = [t for t in tokens(draft) if t not in out]
     if missing:
         return f"dropped or changed verbatim tokens: {missing[:5]}"
+    quoted = [l.strip() for l in draft.splitlines() if l.strip().startswith(">")]
+    if any(q.lstrip("> ").strip() not in out for q in quoted):
+        return "changed pasted/quoted text"
     limit = min(3 * len(draft.split()), 250)
     if len(out.split()) > max(limit, 12):
         return f"too long ({len(out.split())} words > {limit})"
+    if POLARITY.search(draft) and out != draft and not polarity_check(draft, out):
+        return "an item changed action or a statement flipped meaning"
     return None
 
 
