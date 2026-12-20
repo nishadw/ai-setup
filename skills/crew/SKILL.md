@@ -12,13 +12,14 @@ It is configured with the Orca backend (`config/backend` = `orca`): Orca creates
 ## Steps
 
 1. Restate the goal in one or two sentences, naming the repos it touches (all live under `~/code`). If the goal is vague, ask one clarifying question first.
+1b. Sharpen the brief: run `sharpen --json "<the user's goal, verbatim>"` and show the user the brief that firstmate will receive (the rewrite if `changed`, else their own words). Ask one line, **launch / edit**, and wait. A crew run is expensive, so firstmate never starts on an unapproved brief. Use the approved brief as the launch prompt below.
 2. Check Orca is up: `orca status --json` must show `"reachable": true` and `"state": "ready"`. If not, run `orca open` and check again.
 3. Launch firstmate with the goal as its first message:
 
    ```
    orca agent launch --agent claude --surface terminal --focus \
      --worktree path:/Users/nishad/code/firstmate \
-     --prompt "<the restated goal>"
+     --prompt "<the approved brief>"
    ```
 
 4. Tell the user, in one line, that firstmate is open in Orca's firstmate tab and that they talk to it there from now on. Stop. Do not keep working on the goal in this session.

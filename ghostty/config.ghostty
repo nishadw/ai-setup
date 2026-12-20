@@ -11,7 +11,7 @@ adjust-cell-height = 8%
 # Colors: Catppuccin Mocha (purple, pink, blue, matches the Monterey wallpaper)
 # on native macOS Liquid Glass. Set opacity to 1 for a solid window.
 theme = Catppuccin Mocha
-background-opacity = 0.78
+background-opacity = 0.85
 background-blur = macos-glass-regular
 
 # Window
