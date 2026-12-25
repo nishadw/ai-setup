@@ -79,7 +79,7 @@ cat <<'EOF'
   2. ~/.zprofile       PATH lines + ANTHROPIC_API_KEY (for Norman's judge only)
   3. ~/.zshrc.local    SEC_USER_AGENT and NORMAN_EMAIL
   4. MCP servers       put FRED_API_KEY, EDGAR_IDENTITY, STOCKS_PASSWORD in ~/.config/ai-setup/mcp.env, then: mcp-sync
-  5. Orca              Settings > Appearance: terminal theme Catppuccin Mocha, font SF Mono 11
+  5. Orca              Settings > Appearance: Orca dark theme, terminal theme Dracula, font SF Mono 11
   6. Restart Ghostty, Orca and every Claude session.  Then run:  dobby check
   7. Weekly Dobby: see README (orca automations create ... --name dobby)
 EOF

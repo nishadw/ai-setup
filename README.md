@@ -12,7 +12,7 @@ How to use it day to day: [docs/playbook.html](docs/playbook.html).
 | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Rules for every Claude session |
 | `skills/crew`, `skills/phase-gate` | `~/.agents/skills/` | My own skills: start firstmate; work in approved phases |
 | `home/zshrc` | `~/.zshrc` | Shell: PATH, starship, zoxide, fzf, eza, bat, suggestions, highlighting |
-| `ghostty/config.ghostty` | Ghostty's config | SF Mono 11, Catppuccin Mocha, Liquid Glass |
+| `ghostty/config.ghostty` | Ghostty's config | SF Mono 11, Dracula, Liquid Glass |
 | `starship/`, `bat/`, `nvim/` | `~/.config/` | Prompt, `cat`, LazyVim with claudecode.nvim |
 | `bin/dobby`, `skills/dobby` | `~/.local/bin/dobby` | Dobby: weekly Orca automation that applies safe updates, verifies, and opens a PR; daily 18:00 health check |
 | `Brewfile`, `claude/settings.json`, `claude/plugins.txt`, `mcp/*.template.json` | (snapshots) | Copies of files apps rewrite; refreshed by `upkeep` |
