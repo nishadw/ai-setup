@@ -7,8 +7,21 @@ REPO="${0:A:h:h}"
 # Homebrew: everything installed, so a new Mac can `brew bundle`.
 brew bundle dump --force --file="$REPO/Brewfile" --tap --formula --cask
 
-# Claude Code user settings (env, permissions, hooks, plugins). No secrets live here.
-cp "$HOME/.claude/settings.json" "$REPO/claude/settings.json"
+# Claude Code user settings (env, permissions, plugins). Dropped on the way in: Orca's hooks and status line
+# (Orca reinstalls them on any Mac) and autoMode (machine context about private repos). Home paths become ~.
+/usr/bin/python3 -I - "$HOME/.claude/settings.json" "$REPO/claude/settings.json" "$HOME" <<'EOF'
+import json, sys
+src, dst, home = sys.argv[1:]
+d = json.load(open(src))
+orca = lambda h: ".orca/" in json.dumps(h) or "ORCA_AGENT" in json.dumps(h)
+hooks = {ev: [g for g in gs if not orca(g)] for ev, gs in d.get("hooks", {}).items()}
+d["hooks"] = {ev: gs for ev, gs in hooks.items() if gs}
+if not d["hooks"]: d.pop("hooks")
+if orca(d.get("statusLine", {})): d.pop("statusLine")
+d.pop("autoMode", None)
+out = json.dumps(d, indent=2, ensure_ascii=False).replace(f"//{home.lstrip('/')}/", "~/")
+open(dst, "w").write(out + "\n")
+EOF
 
 # Installed plugins and MCP servers, as plain lists.
 env -u ANTHROPIC_API_KEY claude plugin list 2>/dev/null | sed -n 's/^ *❯ //p' > "$REPO/claude/plugins.txt"

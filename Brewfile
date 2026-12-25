@@ -65,6 +65,8 @@ brew "ripgrep"
 brew "sl"
 # Cross-shell prompt for astronauts
 brew "starship"
+# OCR (Optical Character Recognition) engine
+brew "tesseract"
 # Terminal multiplexer
 brew "tmux"
 # Extremely fast Python package installer and resolver, written in Rust
@@ -79,8 +81,6 @@ brew "zsh-autosuggestions"
 brew "zsh-syntax-highlighting"
 # Terminal-based AI coding assistant
 cask "claude-code"
-# GNU Emacs text editor
-cask "emacs-app"
 # Icon-only font providing Nerd Fonts symbols for terminal fallback
 cask "font-symbols-only-nerd-font"
 # Terminal emulator that uses platform-native UI and GPU acceleration
