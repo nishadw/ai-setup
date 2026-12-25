@@ -46,3 +46,7 @@ It finishes by listing what stays manual: sign-ins, secrets in `~/.zprofile` and
 
 API keys, `~/.zprofile`, `~/.zshrc.local` (name and email for SEC and Norman), `~/.claude.json`, and Orca's or
 Claude Desktop's own settings. The snapshot blanks every MCP `env` value.
+
+## License
+
+MIT, see `LICENSE`. `skills/stop-slop` and `nvim` (LazyVim starter) keep their own licenses.
