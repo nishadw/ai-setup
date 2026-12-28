@@ -5,7 +5,7 @@
 #   dobby update           update everything by hand        (was: upkeep)
 #   dobby gather [--daily] build the weekly report; exit 0 if Dobby has work (Orca's precheck)
 #                          --daily: exit 0 only when a health check fails
-#   dobby apply <what>     apply one update: brew <name> | plugins | nvim | no-mistakes | firstmate
+#   dobby apply <what>     apply one update: claude-code | brew <name> | plugins | nvim | no-mistakes | firstmate
 #   dobby verify           health + toolchain builds + repo smoke tests, after applying
 #   dobby rollback nvim    put LazyVim plugins back to the committed lockfile
 #   dobby daily            run by launchd at 18:00: silent when healthy, else notify and start a Dobby fix in Orca
@@ -27,6 +27,7 @@ health() {   # fills fails[] and warns[]
   say "Health"
   "$REPO/bin/mcp-check" || fails+=("mcp-check")
   auth=$(noapi "$HOME/.local/bin/claude" auth status </dev/null 2>/dev/null | sed -n 's/.*"authMethod": *"\([^"]*\)".*/\1/p')
+  echo "Claude Code: $(noapi /opt/homebrew/bin/claude --version </dev/null 2>/dev/null | awk '{print $1}')"
   echo "Claude login (headless): ${auth:-unknown}   (claude.ai or oauth_token = Max plan)"
   [[ "$auth" == claude.ai || "$auth" == oauth_token ]] || fails+=("Claude headless login is '${auth:-none}', not the Max plan")
   [[ -L "$HOME/.local/bin/claude" ]] || fails+=("~/.local/bin/claude link missing (Norman's nightly run needs it)")
@@ -82,12 +83,18 @@ PROPOSE_ONLY = {"orca": "restarts the Orca app, which would end Dobby's own run"
 TOOLCHAIN = re.compile(r"^(python(@.*)?|node(@.*)?|openjdk(@.*)?|kotlin|ocaml|opam|rust|rustup|git|gh|uv)$")
 major = lambda v: (re.findall(r"\d+", str(v)) or ["0"])[0]
 nums = lambda v: [int(n) for n in re.findall(r"\d+", str(v).split("_")[0])]   # 3.6.2_1 -> [3, 6, 2]
-safe, propose = [], []
+safe, propose, claude_code = [], [], None
 for kind, items in (("formula", out.get("formulae", [])), ("cask", out.get("casks", []))):
     for i in items:
         have = i["installed_versions"]; have = have[-1] if isinstance(have, list) else have
         row = {"kind": kind, "name": i["name"], "from": have, "to": i["current_version"]}
         if i.get("pinned"):
+            continue
+        if i["name"] == "claude-code":   # its own step: applied every week, even when other updates are held
+            if nums(i["current_version"]) >= nums(have):
+                claude_code = row
+            else:
+                propose.append({**row, "why": "downgrade: Homebrew's version is older than the installed one"})
             continue
         if nums(i["current_version"]) < nums(have):
             propose.append({**row, "why": "downgrade: Homebrew's version is older than the installed one"})
@@ -100,11 +107,11 @@ for kind, items in (("formula", out.get("formulae", [])), ("cask", out.get("cask
         else:
             safe.append(row)
 report = {"date": datetime.date.today().isoformat(), "health_failures": lines("fails.txt"),
-          "warnings": lines("warns.txt"), "safe": safe, "propose": propose, "firstmate_behind": behind,
+          "warnings": lines("warns.txt"), "claude_code": claude_code, "safe": safe, "propose": propose, "firstmate_behind": behind,
           "always": ["plugins", "nvim", "no-mistakes"]}
 (state / "report.json").write_text(json.dumps(report, indent=2) + "\n")
-print(f"dobby: {len(safe)} safe, {len(propose)} to propose, {len(report['health_failures'])} failing, firstmate {behind} behind")
-work = safe or propose or report["health_failures"] or behind
+print(f"dobby: claude-code {claude_code['from'] + ' -> ' + claude_code['to'] if claude_code else 'current'}, {len(safe)} safe, {len(propose)} to propose, {len(report['health_failures'])} failing, firstmate {behind} behind")
+work = claude_code or safe or propose or report["health_failures"] or behind
 sys.exit(0 if work else 1)
 EOF
   ;;
@@ -112,6 +119,13 @@ EOF
 apply)
   what=${1:-}; name=${2:-}
   case $what in
+  claude-code)
+    to=$($PY -I -c 'import json,sys;c=json.load(open(sys.argv[1])).get("claude_code");print(c["to"] if c else "")' "$STATE/report.json" 2>/dev/null)
+    [[ -n "$to" ]] || { echo "dobby: Claude Code is current"; exit 0; }
+    brew upgrade --cask claude-code; rc=$?
+    now=$(noapi /opt/homebrew/bin/claude --version </dev/null 2>/dev/null | awk '{print $1}')
+    [[ $rc == 0 && "$now" == "$to" ]] || { echo "dobby: Claude Code is ${now:-unknown} after the upgrade, expected $to"; rc=1; }
+    echo "$(date +%F) claude-code ${now:-?} rc=$rc" >> "$STATE/applied.log"; exit $rc ;;
   brew)
     allowed=$($PY -I -c 'import json,sys;r=json.load(open(sys.argv[1]));print(" ".join(x["name"] for x in r["safe"]))' "$STATE/report.json" 2>/dev/null)
     [[ " $allowed " == *" $name "* ]] || { echo "dobby: '$name' is not on this week's safe list; refusing"; exit 2; }
@@ -133,7 +147,7 @@ apply)
   firstmate)
     git -C "$HOME/code/firstmate" rev-parse HEAD > "$STATE/firstmate.before"
     git -C "$HOME/code/firstmate" pull --ff-only --quiet ;;
-  *) echo "usage: dobby apply brew <name> | plugins | nvim | no-mistakes | firstmate"; exit 2 ;;
+  *) echo "usage: dobby apply claude-code | brew <name> | plugins | nvim | no-mistakes | firstmate"; exit 2 ;;
   esac ;;
 
 verify)
