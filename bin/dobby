@@ -8,7 +8,8 @@
 #   dobby apply <what>     apply one update: claude-code | brew <name> | plugins | nvim | no-mistakes | firstmate
 #   dobby verify           health + toolchain builds + repo smoke tests, after applying
 #   dobby rollback nvim    put LazyVim plugins back to the committed lockfile
-#   dobby daily            run by launchd at 18:00: silent when healthy, else notify and start a Dobby fix in Orca
+#   dobby daily            run by launchd at 18:00: update Claude Code, then silent when healthy,
+#                          else notify and start a Dobby fix in Orca
 #   dobby notify <text>    macOS notification
 #
 # The weekly Orca automation "dobby" runs `dobby gather` as its precheck, then Claude follows
@@ -22,12 +23,22 @@ fails=(); warns=()
 say()  { printf '\n\033[1;35m== %s\033[0m\n' "$1"; }
 run()  { "$@" || fails+=("$*"); }
 noapi() { env -u ANTHROPIC_API_KEY "$@"; }
+CLAUDE_CASK=claude-code@latest   # the fast channel: every release, not the delayed stable one
+claude_ver() { noapi /opt/homebrew/bin/claude --version </dev/null 2>/dev/null | awk '{print $1}'; }
+claude_upgrade() {   # $1 = the version to expect; upgrades the cask, checks the binary, logs. rc 0 = on $1
+  local to=$1 rc now
+  brew upgrade --cask "$CLAUDE_CASK"; rc=$?
+  now=$(claude_ver)
+  [[ $rc == 0 && "$now" == "$to" ]] || { echo "dobby: Claude Code is ${now:-unknown} after the upgrade, expected $to"; rc=1; }
+  echo "$(date +%F) claude-code ${now:-?} rc=$rc" >> "$STATE/applied.log"; return $rc
+}
 
 health() {   # fills fails[] and warns[]
   say "Health"
   "$REPO/bin/mcp-check" || fails+=("mcp-check")
   auth=$(noapi "$HOME/.local/bin/claude" auth status </dev/null 2>/dev/null | sed -n 's/.*"authMethod": *"\([^"]*\)".*/\1/p')
-  echo "Claude Code: $(noapi /opt/homebrew/bin/claude --version </dev/null 2>/dev/null | awk '{print $1}')"
+  echo "Claude Code: $(claude_ver)   ($CLAUDE_CASK)"
+  brew list --cask "$CLAUDE_CASK" >/dev/null 2>&1 || fails+=("Claude Code is not installed from the $CLAUDE_CASK cask")
   echo "Claude login (headless): ${auth:-unknown}   (claude.ai or oauth_token = Max plan)"
   [[ "$auth" == claude.ai || "$auth" == oauth_token ]] || fails+=("Claude headless login is '${auth:-none}', not the Max plan")
   [[ -L "$HOME/.local/bin/claude" ]] || fails+=("~/.local/bin/claude link missing (Norman's nightly run needs it)")
@@ -90,7 +101,7 @@ for kind, items in (("formula", out.get("formulae", [])), ("cask", out.get("cask
         row = {"kind": kind, "name": i["name"], "from": have, "to": i["current_version"]}
         if i.get("pinned"):
             continue
-        if i["name"] == "claude-code":   # its own step: applied every week, even when other updates are held
+        if i["name"] in ("claude-code", "claude-code@latest"):   # its own step: applied every week, even when other updates are held
             if nums(i["current_version"]) >= nums(have):
                 claude_code = row
             else:
@@ -122,10 +133,7 @@ apply)
   claude-code)
     to=$($PY -I -c 'import json,sys;c=json.load(open(sys.argv[1])).get("claude_code");print(c["to"] if c else "")' "$STATE/report.json" 2>/dev/null)
     [[ -n "$to" ]] || { echo "dobby: Claude Code is current"; exit 0; }
-    brew upgrade --cask claude-code; rc=$?
-    now=$(noapi /opt/homebrew/bin/claude --version </dev/null 2>/dev/null | awk '{print $1}')
-    [[ $rc == 0 && "$now" == "$to" ]] || { echo "dobby: Claude Code is ${now:-unknown} after the upgrade, expected $to"; rc=1; }
-    echo "$(date +%F) claude-code ${now:-?} rc=$rc" >> "$STATE/applied.log"; exit $rc ;;
+    claude_upgrade "$to"; exit $? ;;
   brew)
     allowed=$($PY -I -c 'import json,sys;r=json.load(open(sys.argv[1]));print(" ".join(x["name"] for x in r["safe"]))' "$STATE/report.json" 2>/dev/null)
     [[ " $allowed " == *" $name "* ]] || { echo "dobby: '$name' is not on this week's safe list; refusing"; exit 2; }
@@ -188,7 +196,18 @@ rollback)
 
 daily)
   LOG="$HOME/Library/Logs/dobby-daily.log"
-  { print "=== $(date '+%Y-%m-%d %H:%M')"; health; report_end; } > "$LOG" 2>&1 && exit 0
+  # Claude Code ships most days: update it every evening, not just in the weekly run.
+  brew update --quiet >/dev/null 2>&1
+  have=$(claude_ver)
+  to=$(brew info --cask --json=v2 "$CLAUDE_CASK" 2>/dev/null | $PY -I -c 'import json,sys;print(json.load(sys.stdin)["casks"][0]["version"])' 2>/dev/null)
+  cc=""
+  if [[ -n "$to" && -n "$have" && "$to" != "$have" && "$(printf '%s\n' "$have" "$to" | sort -V | tail -1)" == "$to" ]]; then
+    if claude_upgrade "$to" >> "$LOG.claude" 2>&1; then cc="Claude Code updated $have -> $to. Restart Claude sessions."
+    else cc="Claude Code update to $to failed (still $(claude_ver)). Log: $LOG.claude"; fi
+  fi
+  { print "=== $(date '+%Y-%m-%d %H:%M')"; [[ -n "$cc" ]] && print "$cc"; health; report_end; } > "$LOG" 2>&1 \
+    && { [[ -n "$cc" ]] && "$SELF" notify "$cc"; exit 0; }
+  [[ -n "$cc" ]] && "$SELF" notify "$cc"
   n=${#fails}
   "$SELF" notify "Dobby found ${n} problem(s). Log: ~/Library/Logs/dobby-daily.log"
   if orca status --json 2>/dev/null | grep -q '"reachable": true'; then

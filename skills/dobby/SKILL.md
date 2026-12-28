@@ -19,7 +19,7 @@ You maintain the user's AI setup from `~/code/ai-setup`. Everything goes through
 1. `git -C ~/code/ai-setup switch main && git -C ~/code/ai-setup pull --ff-only`.
 2. `dobby gather` (refreshes `~/.local/var/dobby/report.json`), then read the report.
 3. If `health_failures` is not empty, do fix mode first; apply nothing until health is clean.
-4. Claude Code first: if the report's `claude_code` is set, `dobby apply claude-code`. Do this every week, even when you hold back or question the other updates; a doubt about another package is not a reason to skip it. Skip it only if its own version looks wrong, and say why in the report.
+4. Claude Code first (the `claude-code@latest` cask; `dobby daily` also updates it every evening): if the report's `claude_code` is set, `dobby apply claude-code`. Do this every week, even when you hold back or question the other updates; a doubt about another package is not a reason to skip it. Skip it only if its own version looks wrong, and say why in the report.
    Then apply, one at a time: each `safe` entry with `dobby apply brew <name>`, then `dobby apply plugins`, `dobby apply nvim`, `dobby apply no-mistakes`, and `dobby apply firstmate` if `firstmate_behind` > 0.
 5. `dobby verify`. If it fails, find which update did it: roll back nvim or firstmate if they are the cause (`dobby rollback …`). A Homebrew update (Claude Code included) cannot be rolled back automatically: stop applying, and flag it at the top of the PR with the failing check.
 6. Record: `~/code/ai-setup/bin/snapshot`, then on a branch `dobby/<YYYY-MM-DD>`: commit (message ends with the attribution lines the session gives), `git push origin dobby/<date>`, and `gh pr create` on `nishadw/ai-setup`. Then `git switch main`.
