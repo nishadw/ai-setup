@@ -47,10 +47,7 @@
       "Edit(~/.claude.json)",
       "Edit(~/SecondBrain/04-Archive/**)",
       "Bash(sudo:*)",
-      "Bash(rm -rf:*)",
-      "Bash(rm -fr:*)",
       "Bash(security:*)",
-      "Bash(launchctl:*)",
       "Bash(git push --force:*)",
       "Bash(git push -f:*)",
       "Bash(git reset --hard:*)",
@@ -118,5 +115,6 @@
   "tui": "fullscreen",
   "skipDangerousModePermissionPrompt": true,
   "theme": "custom:orca",
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "enableArtifact": true
 }
