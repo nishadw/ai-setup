@@ -209,7 +209,7 @@ git diff                        <span class="c"># side by side via delta; n / N 
     <pre>~/.local/bin/mcp-check             <span class="c"># a data server looks broken</span>
 claude mcp list                    <span class="c"># which servers are connected</span>
 claude auth status                 <span class="c"># "claude.ai" = Max plan, "api_key" = billing the API</span>
-brew upgrade --cask claude-code    <span class="c"># update Claude Code (self-update is off)</span>
+brew upgrade --cask claude-code@latest    <span class="c"># update Claude Code (Dobby does this daily; self-update is off)</span>
 orca status                        <span class="c"># Orca not responding</span>
 cd ~/code/firstmate &amp;&amp; bash bin/fm-bootstrap.sh   <span class="c"># firstmate health; silent = fine</span></pre>
     <div class="note"><b>Don't delete</b> <code>~/.local/node</code> or the <code>~/.local/bin/claude</code> link: the data servers and your nightly Norman run depend on them. After editing Claude Desktop's config, quit and reopen the app.</div>
