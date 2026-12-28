@@ -3,10 +3,6 @@ tap "stablyai/orca"
 brew "awscli"
 # Clone of cat(1) with syntax highlighting and Git integration
 brew "bat"
-# Remove large files or passwords from Git history like git-filter-branch
-brew "bfg"
-# Console Matrix
-brew "cmatrix"
 # CLI tool for Amazon ECS and AWS Fargate
 brew "copilot"
 # Modern, maintained replacement for ls
@@ -43,12 +39,12 @@ brew "jq"
 brew "kotlin"
 # Simple terminal UI for git commands
 brew "lazygit"
+# Mac App Store command-line interface
+brew "mas"
 # Ambitious Vim-fork focused on extensibility and agility
 brew "neovim"
 # Open-source, cross-platform JavaScript runtime environment
 brew "node"
-# Create, run, and share large language models (LLMs)
-brew "ollama"
 # OCaml package manager
 brew "opam"
 # Package compiler and linker metadata toolkit
@@ -61,8 +57,6 @@ brew "python@3.11"
 brew "python@3.14"
 # Search tool like grep and The Silver Searcher
 brew "ripgrep"
-# Prints a steam locomotive if you type sl instead of ls
-brew "sl"
 # Cross-shell prompt for astronauts
 brew "starship"
 # OCR (Optical Character Recognition) engine

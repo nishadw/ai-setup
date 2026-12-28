@@ -23,8 +23,9 @@ out = json.dumps(d, indent=2, ensure_ascii=False).replace(f"//{home.lstrip('/')}
 open(dst, "w").write(out + "\n")
 EOF
 
-# Installed plugins and MCP servers, as plain lists.
-env -u ANTHROPIC_API_KEY claude plugin list 2>/dev/null | sed -n 's/^ *❯ //p' > "$REPO/claude/plugins.txt"
+# Installed plugins, as a plain list. Built-in and claude.ai-synced ones are left out: they have no marketplace,
+# so `claude plugin install/update` (install.sh, dobby apply plugins) cannot act on them.
+env -u ANTHROPIC_API_KEY claude plugin list 2>/dev/null | sed -n 's/^ *❯ //p' | grep -v -E '@(builtin|synced)$' > "$REPO/claude/plugins.txt"
 
 # Claude Desktop MCP config with every env value replaced, so keys and contact details never leave the Mac.
 /usr/bin/python3 -I - "$HOME/Library/Application Support/Claude/claude_desktop_config.json" "$REPO/mcp/claude_desktop_config.template.json" <<'EOF'
