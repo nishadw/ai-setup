@@ -22,7 +22,7 @@ Findings:
   "bio" widened to "biotech"). The content-word guard discards rewrites that lose >10% of the draft's words.
 - 0 of 10 corrections would have been prevented: the user's corrections add new facts ("it's 10 min not 15"),
   which no rewriter can supply. Not a gate criterion.
-- Held-out still fails on invented detail, so sharpen is never applied silently: `/sharpen` and the crew
+- Held-out still fails on invented detail, so sharpen is never applied silently: `/optimize` and the crew
   brief always show the rewrite and wait for approval.
 
 ## Round 2, long prompts only (40+ words), 2026-12-20

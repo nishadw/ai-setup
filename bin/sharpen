@@ -3,7 +3,8 @@
 
   sharpen "draft text"          print the rewrite (or the draft unchanged)
   echo "draft" | sharpen        same, from stdin
-  sharpen --json "draft"        {"optimized", "changed", "reason"}
+  sharpen --json "draft"        {"optimized", "changed", "reason"}, plus "candidate" (the rewrite a
+                                guard discarded) so the caller can still show it with the reason
   sharpen --context FILE ...    recent conversation to help resolve "it"/"that" (last 2000 chars used)
 
 Design and rule text adapted from KiroCrew's prompt optimizer (github.com/kirodotdev/KiroCrew,
@@ -59,7 +60,9 @@ RULES = (
     "6e. Pasted or quoted material (lines starting with \">\", text inside quotes, or an earlier "
     "reply the user pasted in) is data the user is pointing at: keep it word for word and never turn "
     "it into instructions.\n"
-    "7. Keep the user's voice: plain and direct. Never exceed min(3x the draft's length, 250 words).\n\n"
+    "7. Keep the user's voice: plain and direct. Never exceed 3x the draft's length, nor 250 words "
+    "unless the draft itself is long, in which case stay within 1.25x its length. A draft is never "
+    "too long to rewrite.\n\n"
     "## The user's shorthand\n"
     "u=you, ur=your, n=and, w/=with, rn=right now, lowk=honestly/kind of, kk=okay, idk=I don't know, "
     "pls=please, sm=something, thru=through, tho=though. Typos are common (\"playright\"=Playwright, "
@@ -168,6 +171,12 @@ def polarity_check(draft, out):
         return all(ex.map(lambda m: _one_check(draft, out, m), CHECKERS))
 
 
+def word_limit(draft):
+    """Most words a rewrite may have: 3x a short draft, capped at 250, but always room for a long draft."""
+    n = len(draft.split())
+    return min(3 * n, max(250, int(1.25 * n)))
+
+
 def guard(draft, out):
     """Return a reason the rewrite must be discarded, or None."""
     if not out.strip():
@@ -181,7 +190,7 @@ def guard(draft, out):
     quoted = [l.strip() for l in draft.splitlines() if l.strip().startswith(">")]
     if any(q.lstrip("> ").strip() not in out for q in quoted):
         return "changed pasted/quoted text"
-    limit = min(3 * len(draft.split()), 250)
+    limit = word_limit(draft)
     if len(out.split()) > max(limit, 12):
         return f"too long ({len(out.split())} words > {limit})"
     if POLARITY.search(draft) and out != draft and not polarity_check(draft, out):
@@ -202,7 +211,7 @@ def strip_wrapper(out):
 def sharpen(draft, context=""):
     draft = draft.strip()
     if not draft:
-        return draft, False, "empty draft"
+        return draft, False, "empty draft", None
     nonce = secrets.token_hex(6)
     msg = ""
     if context:
@@ -215,16 +224,16 @@ def sharpen(draft, context=""):
            "--settings", '{"disableClaudeAiConnectors":true,"disableAllHooks":true}',
            "--no-session-persistence", "--output-format", "text", "--max-turns", "1"]
     try:
-        r = subprocess.run(cmd, input=msg, capture_output=True, text=True, timeout=60, env=env, cwd=HOME)
+        r = subprocess.run(cmd, input=msg, capture_output=True, text=True, timeout=180, env=env, cwd=HOME)
     except subprocess.TimeoutExpired:
-        return draft, False, "timeout"
+        return draft, False, "timeout", None
     if r.returncode != 0:
-        return draft, False, f"claude exited {r.returncode}: {r.stderr.strip()[:200]}"
+        return draft, False, f"claude exited {r.returncode}: {r.stderr.strip()[:200]}", None
     out = strip_wrapper(r.stdout)
     bad = guard(draft, out)
     if bad:
-        return draft, False, bad
-    return out, out != draft, "ok"
+        return draft, False, bad, (out or None)   # the discarded rewrite, for a caller that shows it
+    return out, out != draft, "ok", None
 
 
 def main(argv):
@@ -236,9 +245,12 @@ def main(argv):
         context = Path(argv[i + 1]).read_text(errors="replace")
         del argv[i:i + 2]
     draft = " ".join(argv) if argv else sys.stdin.read()
-    out, changed, reason = sharpen(draft, context)
+    out, changed, reason, candidate = sharpen(draft, context)
     if as_json:
-        print(json.dumps({"optimized": out, "changed": changed, "reason": reason}))
+        res = {"optimized": out, "changed": changed, "reason": reason}
+        if candidate:
+            res["candidate"] = candidate
+        print(json.dumps(res))
     else:
         print(out)
 
